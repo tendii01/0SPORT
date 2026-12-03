@@ -212,7 +212,7 @@ export function DashboardClient({
       showNav
       activeTab={activeTab}
       onTabSelect={setActiveTab}
-      headerTitle="RunSense AI"
+      headerTitle="最懂你的運動大師"
       headerSubtitle={`${persona.name} • ${persona.badge}`}
       isGuest={isGuest}
       showHeaderActions
@@ -220,7 +220,7 @@ export function DashboardClient({
       {/* Guest Quick Persona Switcher Bar */}
       {isGuest && activeTab === 'dashboard' && (
         <div className="bg-amber-50/80 border-b border-amber-200/70 px-4 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-amber-900">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
             <ArrowRightLeft className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span>預覽切換族群：</span>
           </div>
@@ -228,7 +228,7 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => handleQuickSwitchGuestPersona('beginner_returner')}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                 profile.personaId === 'beginner_returner'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-white text-slate-600 border border-slate-200'
@@ -239,7 +239,7 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => handleQuickSwitchGuestPersona('advanced_runner')}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                 profile.personaId === 'advanced_runner'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'bg-white text-slate-600 border border-slate-200'
@@ -250,7 +250,7 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => handleQuickSwitchGuestPersona('yoga_mindful')}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                 profile.personaId === 'yoga_mindful'
                   ? 'bg-rose-600 text-white shadow-sm'
                   : 'bg-white text-slate-600 border border-slate-200'
@@ -361,10 +361,10 @@ export function DashboardClient({
               {profile.email ?? '未提供 Email'}
             </p>
             <div className="pt-1 flex flex-wrap gap-1.5">
-              <span className="rounded-full bg-slate-900 text-white px-2.5 py-0.5 text-[11px] font-semibold">
+              <span className="rounded-full bg-slate-900 text-white px-2.5 py-0.5 text-xs font-semibold">
                 {persona.name}
               </span>
-              <span className="rounded-full bg-white border border-slate-200 text-slate-600 px-2.5 py-0.5 text-[11px]">
+              <span className="rounded-full bg-white border border-slate-200 text-slate-600 px-2.5 py-0.5 text-xs">
                 開始日期：{profile.planStartDate}
               </span>
             </div>
@@ -376,7 +376,7 @@ export function DashboardClient({
               <Smartphone className="w-4 h-4 text-emerald-600" />
               <span>支援 PWA 安裝至手機主畫面</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-emerald-900/90">
+            <p className="text-xs leading-relaxed text-emerald-900/90">
               iPhone Safari 點選底部「分享」→「加入主畫面」；Android Chrome 點選右上選單「安裝應用程式」，即可像原生 App 一樣全螢幕開啟每日 10 秒回報。
             </p>
           </div>
@@ -385,7 +385,7 @@ export function DashboardClient({
             <p className="text-xs font-semibold text-slate-500">
               安全紅線即時決策快照（規則引擎輸出）
             </p>
-            <pre className="text-[11px] bg-slate-900 text-emerald-300 rounded-xl p-3 overflow-x-auto leading-relaxed">
+            <pre className="text-xs bg-slate-900 text-emerald-300 rounded-xl p-3 overflow-x-auto leading-relaxed">
               {JSON.stringify(
                 {
                   personaId: profile.personaId,

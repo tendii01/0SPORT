@@ -260,7 +260,7 @@ export function DailyCheckinForm({
           <h2 className="text-lg font-bold tracking-tight text-slate-900">
             每日 10 秒體感回報
           </h2>
-          <span className="text-[11px] font-medium text-slate-400">
+          <span className="text-xs font-medium text-slate-400">
             {getTodayDateString()}
           </span>
         </div>
@@ -284,7 +284,7 @@ export function DailyCheckinForm({
               <p className="text-xs font-bold text-indigo-950">
                 一鍵測試紅線：高 HRV (78 ms) × 膝蓋痠痛 4 分
               </p>
-              <p className="text-[11px] text-indigo-700">
+              <p className="text-xs text-indigo-700">
                 驗證「局部傷痛優先於手錶綠燈」強制降階邏輯
               </p>
             </div>
@@ -305,7 +305,7 @@ export function DailyCheckinForm({
               <p className="text-xs font-bold text-rose-950">
                 一鍵測試紅線：手腕痠痛 4 分 × 原定流瑜珈
               </p>
-              <p className="text-[11px] text-rose-700">
+              <p className="text-xs text-rose-700">
                 驗證「手腕／下背達紅線時自動降階為修復陰瑜珈」保護
               </p>
             </div>
@@ -322,7 +322,7 @@ export function DailyCheckinForm({
               {isYoga ? '身體關節與肌群覺察（0–5 分）' : '局部不適／痠痛（0–5 分）'}
             </h3>
           </div>
-          <span className="text-[11px] font-semibold text-rose-600">
+          <span className="text-xs font-semibold text-rose-600">
             ≥ 4 分觸發安全紅線
           </span>
         </div>
@@ -347,12 +347,12 @@ export function DailyCheckinForm({
                       {part.label}
                     </span>
                     {isWatched && (
-                      <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
+                      <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-xs font-semibold shrink-0">
                         關注部位
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-slate-500 shrink-0">
+                  <span className="text-xs text-slate-500 shrink-0">
                     {score === 0
                       ? '無感'
                       : score <= 2
@@ -411,7 +411,7 @@ export function DailyCheckinForm({
                 }`}
               >
                 <div className="text-sm font-bold">{opt.value}</div>
-                <div className="text-[11px] font-medium mt-0.5">{opt.label}</div>
+                <div className="text-xs font-medium mt-0.5">{opt.label}</div>
               </button>
             );
           })}
@@ -441,7 +441,7 @@ export function DailyCheckinForm({
                 }`}
               >
                 <div className="text-sm font-bold">{opt.value}</div>
-                <div className="text-[11px] font-medium mt-0.5">{opt.label}</div>
+                <div className="text-xs font-medium mt-0.5">{opt.label}</div>
               </button>
             );
           })}
@@ -460,7 +460,7 @@ export function DailyCheckinForm({
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-slate-600">
+              <span className="text-xs font-medium text-slate-600">
                 清晨 HRV (ms)
               </span>
               <input
@@ -476,7 +476,7 @@ export function DailyCheckinForm({
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-slate-600">
+              <span className="text-xs font-medium text-slate-600">
                 靜止心率 (bpm)
               </span>
               <input
@@ -493,7 +493,7 @@ export function DailyCheckinForm({
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-medium text-slate-600">
+            <span className="text-xs font-medium text-slate-600">
               明日原定課表強度
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -504,7 +504,7 @@ export function DailyCheckinForm({
                     key={intensity}
                     type="button"
                     onClick={() => onPlannedIntensityChange(intensity)}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-semibold border transition ${
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
                       active
                         ? 'bg-indigo-600 border-indigo-600 text-white'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -533,7 +533,7 @@ export function DailyCheckinForm({
                   key={intensity}
                   type="button"
                   onClick={() => onPlannedIntensityChange(intensity)}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold border transition ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
                     active
                       ? 'bg-rose-600 border-rose-600 text-white'
                       : 'bg-white border-rose-200 text-slate-700 hover:bg-rose-50'
@@ -594,7 +594,7 @@ export function DailyCheckinForm({
             )}
             <span>規則引擎即時預判</span>
           </div>
-          <span className="text-[11px] font-bold">
+          <span className="text-xs font-bold">
             建議：
             {getIntensityLabel(
               livePreviewDecision.recommendedIntensity,
@@ -610,7 +610,7 @@ export function DailyCheckinForm({
         {livePreviewDecision.triggeredRedLines.length > 0 && (
           <ul className="space-y-1 pt-1 border-t border-black/10">
             {livePreviewDecision.triggeredRedLines.map((rule) => (
-              <li key={rule.ruleId} className="text-[11px] leading-relaxed">
+              <li key={rule.ruleId} className="text-xs leading-relaxed">
                 <strong>• {rule.title}</strong>：{rule.reason}
               </li>
             ))}

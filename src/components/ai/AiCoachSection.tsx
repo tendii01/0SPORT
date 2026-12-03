@@ -138,7 +138,7 @@ export function AiCoachSection({
               AI 雙層教練復盤 × 未來 7 天課表
             </h3>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             先由 TypeScript 鎖定安全紅線，再由 Gemini 生成個人化復盤建議
           </p>
         </div>
@@ -148,7 +148,7 @@ export function AiCoachSection({
             type="button"
             onClick={handleGenerateReview}
             disabled={loading}
-            className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition shrink-0"
+            className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition shrink-0"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
             <span>更新</span>
@@ -196,7 +196,7 @@ export function AiCoachSection({
       {review && (
         <div className="space-y-3.5">
           {staleNotice && (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
               <span>偵測到體感或訓練紀錄已更新，建議重新產生最新復盤。</span>
               <button
                 type="button"
@@ -211,7 +211,7 @@ export function AiCoachSection({
           {/* Source Indicator */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                 review.source === 'gemini'
                   ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                   : 'bg-slate-100 border-slate-200 text-slate-600'
@@ -237,7 +237,7 @@ export function AiCoachSection({
           {/* Injury Prevention & Tomorrow Adjustment */}
           <div className="grid grid-cols-1 gap-2">
             <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-900">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                 <span>防受傷與身體照護</span>
               </div>
@@ -247,7 +247,7 @@ export function AiCoachSection({
             </div>
 
             <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                 <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
                 <span>明日微調方向（嚴格遵守安全紅線）</span>
               </div>
@@ -266,7 +266,7 @@ export function AiCoachSection({
                   未來 7 天動態課表預覽
                 </h4>
               </div>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-xs text-slate-400">
                 已通過紅線安全複檢
               </span>
             </div>
@@ -287,7 +287,7 @@ export function AiCoachSection({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[11px] font-bold text-slate-500 shrink-0">
+                        <span className="text-xs font-bold text-slate-500 shrink-0">
                           {day.dayLabel}
                         </span>
                         <span className="text-xs font-bold text-slate-900 truncate">
@@ -296,7 +296,7 @@ export function AiCoachSection({
                       </div>
 
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                        className={`rounded-full border px-2 py-0.5 text-xs font-semibold shrink-0 ${
                           isRest
                             ? 'bg-slate-100 text-slate-500 border-slate-200'
                             : badgeBg
@@ -309,11 +309,11 @@ export function AiCoachSection({
                     </div>
 
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                      <p className="text-xs text-slate-600 leading-relaxed">
                         {day.focus}
                       </p>
                       {day.isAdjustedByRedLine && (
-                        <span className="rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-bold shrink-0">
+                        <span className="rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-xs font-bold shrink-0">
                           紅線保護調整
                         </span>
                       )}

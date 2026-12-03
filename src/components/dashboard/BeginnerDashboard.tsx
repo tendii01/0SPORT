@@ -129,7 +129,7 @@ export function BeginnerDashboard({
       >
         <div className="flex items-center justify-between">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
               isRestingToday
                 ? 'bg-rose-500/25 text-rose-200'
                 : 'bg-emerald-500/20 text-emerald-300'
@@ -203,7 +203,7 @@ export function BeginnerDashboard({
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span className="text-[11px]">
+                <span className="text-xs">
                   {done ? '已打卡' : `第 ${idx + 1} 次`}
                 </span>
               </div>
@@ -211,7 +211,7 @@ export function BeginnerDashboard({
           })}
         </div>
 
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           已為你隱藏配速、心率區間等複雜數字，專心累積每一次無痛完賽的成就感。
         </p>
       </div>
@@ -226,7 +226,7 @@ export function BeginnerDashboard({
             </span>
           </div>
           <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
               todayCheckin
                 ? 'bg-emerald-100 text-emerald-800'
                 : 'bg-amber-100 text-amber-800'
@@ -239,7 +239,7 @@ export function BeginnerDashboard({
         {todayCheckin ? (
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-[10px] text-slate-500">最高痠痛</p>
+              <p className="text-xs text-slate-500">最高痠痛</p>
               <p
                 className={`text-sm font-bold mt-0.5 ${
                   decision.maxPainScore >= 4 ? 'text-rose-600' : 'text-slate-900'
@@ -249,13 +249,13 @@ export function BeginnerDashboard({
               </p>
             </div>
             <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-[10px] text-slate-500">睡眠品質</p>
+              <p className="text-xs text-slate-500">睡眠品質</p>
               <p className="text-sm font-bold text-slate-900 mt-0.5">
                 {todayCheckin.sleepQuality} / 5
               </p>
             </div>
             <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-[10px] text-slate-500">生活壓力</p>
+              <p className="text-xs text-slate-500">生活壓力</p>
               <p className="text-sm font-bold text-slate-900 mt-0.5">
                 {todayCheckin.lifeStress} / 5
               </p>
@@ -269,11 +269,11 @@ export function BeginnerDashboard({
 
         {pastDiscomfort.length > 0 && !pastDiscomfort.includes('none') && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-500">關注部位：</span>
+            <span className="text-xs text-slate-500">關注部位：</span>
             {pastDiscomfort.map((part) => (
               <span
                 key={part}
-                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
               >
                 {getBodyPartLabel(part)}
               </span>

@@ -3,13 +3,13 @@ import { PwaRegister } from '@/components/pwa/PwaRegister';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'RunSense AI｜AI 運動訓練與狀態管理系統',
+  title: '最懂你的運動大師｜AI 運動訓練與狀態管理系統',
   description:
     '補足運動手錶只看心肺、忽略局部傷痛與生活壓力的盲區，讓新手、進階跑者與瑜珈族都能安全訓練。',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'RunSense AI',
+    title: '運動大師',
   },
 };
 

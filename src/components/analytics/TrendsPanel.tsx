@@ -168,7 +168,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
             </h3>
           </div>
           {isAdvanced && (
-            <span className="text-[10px] font-semibold text-rose-600">
+            <span className="text-xs font-semibold text-rose-600">
               上限 {maxSafeWeeklyKm} km
             </span>
           )}
@@ -186,7 +186,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                 )}%`,
               }}
             >
-              <span className="-mt-4 bg-rose-50 text-rose-600 text-[9px] font-bold px-1.5 py-0.5 rounded">
+              <span className="-mt-4 bg-rose-50 text-rose-600 text-xs font-bold px-1.5 py-0.5 rounded">
                 +10% 紅線 ({maxSafeWeeklyKm} km)
               </span>
             </div>
@@ -214,7 +214,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                 key={wk.startIso}
                 className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end z-10"
               >
-                <span className="text-[10px] font-bold text-slate-700">
+                <span className="text-xs font-bold text-slate-700">
                   {isAdvanced
                     ? `${wk.distanceKm}k`
                     : `${wk.sessions}次`}
@@ -227,7 +227,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                     style={{ height: `${heightPct}%` }}
                   />
                 </div>
-                <span className="text-[10px] font-medium text-slate-500">
+                <span className="text-xs font-medium text-slate-500">
                   {wk.label}
                 </span>
               </div>
@@ -236,7 +236,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
         </div>
 
         {!isAdvanced && (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             近 4 週累積總運動時間：
             <strong className="text-slate-800">
               {' '}
@@ -255,19 +255,19 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
               近 7 天局部痠痛熱度追蹤
             </h3>
           </div>
-          <span className="text-[10px] text-slate-400">紅格 = ≥ 4 分紅線</span>
+          <span className="text-xs text-slate-400">紅格 = ≥ 4 分紅線</span>
         </div>
 
         <div className="space-y-1.5">
           {/* Date header row */}
-          <div className="grid grid-cols-[88px_repeat(7,1fr)] gap-1 items-center text-center">
-            <span className="text-[10px] text-left text-slate-400">
+          <div className="grid grid-cols-[96px_repeat(7,1fr)] gap-1 items-center text-center">
+            <span className="text-xs text-left text-slate-400">
               監測部位
             </span>
             {last7Days.map((d) => (
               <span
                 key={d.date}
-                className="text-[10px] font-semibold text-slate-500"
+                className="text-xs font-semibold text-slate-500"
               >
                 {d.short}
               </span>
@@ -277,9 +277,9 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
           {bodyParts.map((part) => (
             <div
               key={part.value}
-              className="grid grid-cols-[88px_repeat(7,1fr)] gap-1 items-center"
+              className="grid grid-cols-[96px_repeat(7,1fr)] gap-1 items-center"
             >
-              <span className="text-[11px] font-medium text-slate-700 truncate pr-1">
+              <span className="text-xs font-medium text-slate-700 truncate pr-1">
                 {part.label.replace(/（.*）/, '')}
               </span>
               {last7Days.map((d) => {
@@ -287,7 +287,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                 return (
                   <div
                     key={`${part.value}-${d.date}`}
-                    className={`h-6 rounded-md flex items-center justify-center text-[10px] ${heatColor(
+                    className={`h-7 rounded-md flex items-center justify-center text-xs ${heatColor(
                       score
                     )}`}
                     title={`${d.date} ${part.label}: ${score ?? 0}/5`}
@@ -334,7 +334,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                   key={w.id}
                   className="flex-1 flex flex-col items-center gap-1 h-full justify-end"
                 >
-                  <span className="text-[10px] font-bold text-slate-700">
+                  <span className="text-xs font-bold text-slate-700">
                     {w.rpe}
                   </span>
                   <div className="w-full max-w-[32px] flex-1 flex items-end">
@@ -343,7 +343,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                       style={{ height: `${pct}%` }}
                     />
                   </div>
-                  <span className="text-[9px] text-slate-400">
+                  <span className="text-xs text-slate-400">
                     {formatShortDate(w.workoutDate)}
                   </span>
                 </div>

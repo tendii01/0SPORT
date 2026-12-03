@@ -247,7 +247,7 @@ export function WorkoutLogForm({
           type="date"
           value={workoutDate}
           onChange={(e) => setWorkoutDate(e.target.value)}
-          className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700"
+          className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700"
         />
       </div>
 
@@ -278,7 +278,7 @@ export function WorkoutLogForm({
                   {choice.locked && <Lock className="w-3 h-3 shrink-0" />}
                 </div>
                 {choice.locked && choice.lockHint && (
-                  <p className="text-[10px] text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-400 mt-0.5">
                     {choice.lockHint}
                   </p>
                 )}
@@ -308,7 +308,7 @@ export function WorkoutLogForm({
                   key={mins}
                   type="button"
                   onClick={() => setDurationMinutes(mins)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold border transition ${
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold border transition ${
                     durationMinutes === mins
                       ? 'bg-emerald-600 border-emerald-600 text-white'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -355,7 +355,7 @@ export function WorkoutLogForm({
               onChange={(e) => setRpe(Number(e.target.value))}
             />
 
-            <p className={`text-[11px] font-medium ${rpeInfo.color}`}>
+            <p className={`text-xs font-medium ${rpeInfo.color}`}>
               {rpeInfo.label}
             </p>
           </div>
@@ -365,7 +365,7 @@ export function WorkoutLogForm({
             <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-3">
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="block space-y-1">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
                     <Route className="w-3 h-3" />
                     距離 (km)
                   </span>
@@ -382,7 +382,7 @@ export function WorkoutLogForm({
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
                     <HeartPulse className="w-3 h-3" />
                     平均心率 (bpm)
                   </span>
@@ -409,7 +409,7 @@ export function WorkoutLogForm({
               </div>
 
               {exceedsTenPercent && (
-                <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-[11px] text-rose-800 leading-relaxed">
+                <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-800 leading-relaxed">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   <span>
                     加上本次後本週跑量將達{' '}

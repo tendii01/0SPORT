@@ -9,7 +9,7 @@ export default function PrivacyPolicyPage() {
           <h2 className="text-base font-bold text-slate-900">
             RunSense AI 隱私權保護說明
           </h2>
-          <p className="text-[11px] text-slate-400">最後更新日期：2026 年 12 月</p>
+          <p className="text-xs text-slate-400">最後更新日期：2026 年 12 月</p>
         </div>
 
         <section className="space-y-1.5">

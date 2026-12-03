@@ -201,7 +201,7 @@ export function WearableHub({
             穿戴裝置同步中心（Strava × Garmin × COROS）
           </h3>
         </div>
-        <p className="text-[11px] text-slate-500 leading-relaxed">
+        <p className="text-xs text-slate-500 leading-relaxed">
           一條 Strava 管線即可自動承接 Garmin / COROS / Apple Watch 活動，也支援直接匯入 Garmin / COROS 匯出的 <code>.tcx</code> / <code>.gpx</code> 檔案。
         </p>
       </div>
@@ -215,7 +215,7 @@ export function WearableHub({
               Strava OAuth2 串接（推薦橋接 Garmin / COROS）
             </span>
           </div>
-          <span className="rounded-full bg-white border border-orange-200 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+          <span className="rounded-full bg-white border border-orange-200 px-2 py-0.5 text-xs font-semibold text-orange-700">
             {profile.stravaConnected ? '已連結' : '可立即開通'}
           </span>
         </div>
@@ -256,12 +256,12 @@ export function WearableHub({
               Garmin / COROS 活動檔直接匯入（免審核立即可用）
             </span>
           </div>
-          <span className="text-[10px] font-semibold text-slate-500">
+          <span className="text-xs font-semibold text-slate-500">
             .tcx / .gpx
           </span>
         </div>
 
-        <p className="text-[11px] text-slate-600 leading-relaxed">
+        <p className="text-xs text-slate-600 leading-relaxed">
           從 Garmin Connect 或 COROS Training Hub 匯出 <code>.tcx</code>（含完整心率與圈數）或 <code>.gpx</code> 檔案，系統自動解析距離、配速與平均心率並寫入紀錄。
         </p>
 
@@ -304,11 +304,11 @@ export function WearableHub({
               <span className="text-xs font-bold text-slate-900">
                 {provider.name}
               </span>
-              <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[10px] font-medium">
+              <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs font-medium">
                 企業 API 審核預留・支援 Strava 橋接與檔匯入
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-500 leading-relaxed">
               {provider.bridgeNote}
             </p>
           </div>

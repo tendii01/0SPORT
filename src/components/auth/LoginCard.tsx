@@ -91,15 +91,15 @@ export function LoginCard({ initialError }: LoginCardProps) {
     <div className="flex-1 flex flex-col justify-between px-6 py-8">
       {/* Top Hero */}
       <div className="space-y-6">
-        <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs font-semibold text-emerald-800">
-            RunSense AI • 跑感狀態管理
+        <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200/80 px-3.5 py-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="text-sm font-bold text-emerald-800">
+            最懂你的運動大師
           </span>
         </div>
 
         <div className="space-y-3">
-          <h1 className="text-[28px] leading-[1.25] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[30px] leading-[1.3] font-bold tracking-tight text-slate-900">
             不只看手錶心率，
             <br />
             <span className="text-emerald-600">更讀懂你的局部體感</span>
@@ -227,12 +227,12 @@ export function LoginCard({ initialError }: LoginCardProps) {
           </button>
         )}
 
-        <p className="text-center text-[11px] text-slate-500">
+        <p className="text-center text-xs text-slate-500">
           {showStravaLogin
             ? '使用 Strava 登入將同步自動連結你的跑步紀錄；新手與瑜珈族推薦使用 Google 登入'
             : '使用 Google 帳號安全登入，跨裝置雲端同步你的狀態與訓練紀錄'}
         </p>
-        <p className="text-center text-[11px] text-slate-400">
+        <p className="text-center text-xs text-slate-400">
           登入即表示同意本服務之{' '}
           <a href="/privacy" className="underline hover:text-slate-600">
             隱私權政策
@@ -243,7 +243,7 @@ export function LoginCard({ initialError }: LoginCardProps) {
           <>
             <div className="relative flex items-center py-1">
               <div className="flex-grow border-t border-slate-200" />
-              <span className="mx-3 shrink-0 text-[11px] font-medium text-slate-400">
+              <span className="mx-3 shrink-0 text-xs font-medium text-slate-400">
                 本地開發專用
               </span>
               <div className="flex-grow border-t border-slate-200" />
@@ -263,7 +263,7 @@ export function LoginCard({ initialError }: LoginCardProps) {
                   <p className="text-sm font-semibold text-emerald-950">
                     訪客體驗模式（Mock User）
                   </p>
-                  <p className="text-[11px] text-emerald-700 mt-0.5">
+                  <p className="text-xs text-emerald-700 mt-0.5">
                     僅限本地開發預覽
                   </p>
                 </div>

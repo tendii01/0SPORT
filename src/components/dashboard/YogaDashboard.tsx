@@ -130,7 +130,7 @@ export function YogaDashboard({
         }`}
       >
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/25 text-rose-200 px-2.5 py-1 text-[11px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/25 text-rose-200 px-2.5 py-1 text-xs font-semibold">
             <Flower2 className="w-3.5 h-3.5" />
             <span>
               {decision.wasDowngraded ? '紅線溫和降階' : '今日練習建議'}
@@ -199,7 +199,7 @@ export function YogaDashboard({
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span className="text-[11px]">
+                <span className="text-xs">
                   {done ? '已完成' : `第 ${idx + 1} 堂`}
                 </span>
               </div>
@@ -207,7 +207,7 @@ export function YogaDashboard({
           })}
         </div>
 
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           不計算里程與配速，專注在每週為自己留下的伸展與深呼吸時光。
         </p>
       </div>
@@ -222,7 +222,7 @@ export function YogaDashboard({
             </span>
           </div>
           <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
               todayCheckin
                 ? 'bg-rose-100 text-rose-800'
                 : 'bg-amber-100 text-amber-800'
@@ -235,7 +235,7 @@ export function YogaDashboard({
         {todayCheckin ? (
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-[10px] text-slate-500">最高不適</p>
+              <p className="text-xs text-slate-500">最高不適</p>
               <p
                 className={`text-sm font-bold mt-0.5 ${
                   decision.maxPainScore >= 4 ? 'text-rose-600' : 'text-slate-900'
@@ -245,13 +245,13 @@ export function YogaDashboard({
               </p>
             </div>
             <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-[10px] text-slate-500">睡眠品質</p>
+              <p className="text-xs text-slate-500">睡眠品質</p>
               <p className="text-sm font-bold text-slate-900 mt-0.5">
                 {todayCheckin.sleepQuality} / 5
               </p>
             </div>
             <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-[10px] text-slate-500">生活壓力</p>
+              <p className="text-xs text-slate-500">生活壓力</p>
               <p className="text-sm font-bold text-slate-900 mt-0.5">
                 {todayCheckin.lifeStress} / 5
               </p>
@@ -265,11 +265,11 @@ export function YogaDashboard({
 
         {pastDiscomfort.length > 0 && !pastDiscomfort.includes('none') && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-500">重點照護部位：</span>
+            <span className="text-xs text-slate-500">重點照護部位：</span>
             {pastDiscomfort.map((part) => (
               <span
                 key={part}
-                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
               >
                 {getBodyPartLabel(part)}
               </span>

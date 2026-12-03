@@ -26,7 +26,7 @@ export function WorkoutHistoryList({
         <p className="text-xs font-semibold text-slate-600">
           尚無運動紀錄
         </p>
-        <p className="text-[11px] text-slate-400">
+        <p className="text-xs text-slate-400">
           完成上方紀錄後，本週完成度與安全紅線會自動即時計算。
         </p>
       </div>
@@ -50,13 +50,13 @@ export function WorkoutHistoryList({
                 <span className="text-xs font-bold text-slate-900">
                   {getIntensityLabel(w.intensity, hideJargon)}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <span className="inline-flex items-center gap-1 text-xs text-slate-400">
                   <Calendar className="w-3 h-3" />
                   {w.workoutDate}
                 </span>
               </div>
               {w.notes && (
-                <p className="text-[11px] text-slate-500 mt-1">{w.notes}</p>
+                <p className="text-xs text-slate-500 mt-1">{w.notes}</p>
               )}
             </div>
 
@@ -71,7 +71,7 @@ export function WorkoutHistoryList({
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-[11px] text-slate-600">
+          <div className="flex flex-wrap gap-2 text-xs text-slate-600">
             <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 border border-slate-200/80 px-2 py-1">
               <Clock className="w-3 h-3 text-slate-400" />
               {w.durationMinutes} 分鐘

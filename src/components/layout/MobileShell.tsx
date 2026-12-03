@@ -64,7 +64,7 @@ export function MobileShell({
                   {headerTitle}
                 </h1>
                 {isGuest && (
-                  <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                  <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-700">
                     訪客模式
                   </span>
                 )}
@@ -133,7 +133,7 @@ export function MobileShell({
                   <Icon
                     className={`w-5 h-5 ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
                   />
-                  <span className="text-[11px]">{item.label}</span>
+                  <span className="text-xs">{item.label}</span>
                 </button>
               );
             })}

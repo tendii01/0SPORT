@@ -326,7 +326,7 @@ export function OnboardingFlow({
                             {item.name}
                           </span>
                           <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${badgeClass}`}
+                            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${badgeClass}`}
                           >
                             {item.badge}
                           </span>
@@ -351,7 +351,7 @@ export function OnboardingFlow({
                       {item.highlights.map((h) => (
                         <div
                           key={h}
-                          className="flex items-start gap-2 text-[11px] text-slate-600"
+                          className="flex items-start gap-2 text-xs text-slate-600"
                         >
                           <CheckCircle2
                             className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${iconClass}`}
@@ -361,7 +361,7 @@ export function OnboardingFlow({
                       ))}
                     </div>
 
-                    <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 bg-slate-100/80 rounded-lg px-2.5 py-1">
+                    <div className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100/80 rounded-lg px-2.5 py-1">
                       <Watch className="w-3.5 h-3.5" />
                       <span>{item.watchLabel}</span>
                     </div>
@@ -455,7 +455,7 @@ export function OnboardingFlow({
                             {opt.label}
                           </p>
                           {opt.description && (
-                            <p className="text-[11px] text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 mt-0.5">
                               {opt.description}
                             </p>
                           )}
@@ -671,7 +671,7 @@ export function OnboardingFlow({
                   {watchAreas.map((part) => (
                     <span
                       key={part}
-                      className="rounded-full bg-white border border-amber-200 px-2.5 py-1 text-[11px] font-medium text-amber-900"
+                      className="rounded-full bg-white border border-amber-200 px-2.5 py-1 text-xs font-medium text-amber-900"
                     >
                       {getBodyPartLabel(part)}
                     </span>
