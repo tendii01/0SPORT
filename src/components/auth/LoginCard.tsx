@@ -19,9 +19,13 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
 interface LoginCardProps {
   initialError?: string;
+  useDirectGoogleOAuth?: boolean;
 }
 
-export function LoginCard({ initialError }: LoginCardProps) {
+export function LoginCard({
+  initialError,
+  useDirectGoogleOAuth = false,
+}: LoginCardProps) {
   const router = useRouter();
   const [loadingProvider, setLoadingProvider] = useState<
     'google' | 'strava' | 'guest' | null
@@ -41,6 +45,13 @@ export function LoginCard({ initialError }: LoginCardProps) {
       setErrorMessage(
         '尚未設定 Supabase 環境變數（.env.local），請確認 NEXT_PUBLIC_SUPABASE_URL 與 NEXT_PUBLIC_SUPABASE_ANON_KEY 已正確填入。'
       );
+      return;
+    }
+
+    // 做法 1：透過本站自有網域 (sports.wsm.com.tw) 直接完成 Google OAuth，畫面不出現 supabase.co 亂碼網址
+    if (useDirectGoogleOAuth) {
+      setLoadingProvider('google');
+      window.location.href = '/api/auth/google/login';
       return;
     }
 
