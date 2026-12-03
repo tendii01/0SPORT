@@ -16,10 +16,39 @@ import type {
 } from '@/types';
 
 const GEMINI_ATTEMPTS: { model: string; disableThinking: boolean }[] = [
-  { model: 'gemini-2.5-flash', disableThinking: true },
+  { model: 'gemini-3.8-flash', disableThinking: false },
+  { model: 'gemini-flash-latest', disableThinking: false },
   { model: 'gemini-2.5-flash', disableThinking: false },
-  { model: 'gemini-2.0-flash', disableThinking: false },
+  { model: 'gemini-2.5-flash-lite', disableThinking: false },
 ];
+
+async function discoverFallbackFlashModel(apiKey: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      models?: { name?: string; supportedGenerationMethods?: string[] }[];
+    };
+    const candidates = (data.models ?? [])
+      .filter(
+        (m) =>
+          m.name &&
+          m.name.toLowerCase().includes('flash') &&
+          !m.name.toLowerCase().includes('tts') &&
+          !m.name.toLowerCase().includes('image') &&
+          m.supportedGenerationMethods?.includes('generateContent')
+      )
+      .map((m) => m.name!.replace(/^models\//, ''));
+    return candidates[candidates.length - 1] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 
@@ -606,9 +635,11 @@ export async function generateAiCoachReview(params: {
   });
 
   let lastDebugStatus = 'unknown_error';
+  const attempts = [...GEMINI_ATTEMPTS];
+  let triedAutoDiscovery = false;
 
-  for (const attempt of GEMINI_ATTEMPTS) {
-    const { model, disableThinking } = attempt;
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, disableThinking } = attempts[i];
     try {
       const generationConfig: Record<string, unknown> = {
         temperature: 0.4,
@@ -637,7 +668,7 @@ export async function generateAiCoachReview(params: {
             ],
             generationConfig,
           }),
-          signal: AbortSignal.timeout(18000),
+          signal: AbortSignal.timeout(22000),
         }
       );
 
@@ -645,9 +676,17 @@ export async function generateAiCoachReview(params: {
         const errBody = await response.text().catch(() => '');
         lastDebugStatus = `${model}_http_${response.status}`;
         console.error(
-          `[AI Review] Gemini ${model} (thinkingOff=${disableThinking}) 回傳錯誤 ${response.status}:`,
+          `[AI Review] Gemini ${model} 回傳錯誤 ${response.status}:`,
           errBody.slice(0, 400)
         );
+        // 若所有預設模型都 404，自動向 Gemini API 查詢目前最新可用的 Flash 模型
+        if (i === attempts.length - 1 && !triedAutoDiscovery) {
+          triedAutoDiscovery = true;
+          const discovered = await discoverFallbackFlashModel(apiKey);
+          if (discovered && !attempts.some((a) => a.model === discovered)) {
+            attempts.push({ model: discovered, disableThinking: false });
+          }
+        }
         continue;
       }
 
