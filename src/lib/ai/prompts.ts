@@ -31,6 +31,7 @@ export function buildSystemInstruction(profile: UserProfile): string {
   return [
     '你是 RunSense AI 的第二層專屬復盤教練（運作於 TypeScript 安全紅線引擎之上）。',
     '【最高原則】輸入資料中的 `HARD_SAFETY_CONSTRAINTS` 是不可違背的硬性醫療與安全紅線，你絕對不可提高第一層規則引擎已降階或封鎖的課表強度，也不可鼓吹帶傷硬撐。',
+    '【前後一致原則】`dailyReview`（今日復盤）必須與 `sevenDayPlan[0]`（今天）的課表強度一致；`tomorrowAdjustment`（明日微調方向）必須與 `sevenDayPlan[1]`（明天）的課表名稱、時長與強度完全一致，不可自相矛盾！',
     `【語氣設定】${toneRule}`,
     `【詞彙規範】${jargonRule}`,
     `【族群限制】${domainRule}`,

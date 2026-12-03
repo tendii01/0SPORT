@@ -286,3 +286,73 @@ test('紅線 6b（瑜珈族）：生活高壓 + 睡眠不足時，自動從哈�
     )
   );
 });
+
+test('紅線 7（進階跑者）：昨日剛完成節奏跑時，依高強度／恢復交替原則自動將今日調整為輕鬆跑', () => {
+  const profile = makeProfile({
+    personaId: 'advanced_runner',
+    baselineWeeklyKm: 55,
+    onboardingAnswers: { current_weekly_km: 55 },
+  });
+
+  const workouts: WorkoutLog[] = [
+    {
+      id: 'w-tempo-yesterday',
+      userId: 'test-user',
+      workoutDate: '2026-12-02', // REF_DATE 是 2026-12-03，即昨日
+      intensity: 'tempo',
+      durationMinutes: 42,
+      rpe: 7,
+      distanceKm: 7.3,
+    },
+  ];
+
+  const decision = evaluateDailyDecision({
+    profile,
+    todayCheckin: null,
+    recentWorkouts: workouts,
+    plannedIntensity: 'tempo',
+    referenceDate: REF_DATE,
+  });
+
+  assert.equal(decision.recommendedIntensity, 'easy');
+  assert.equal(decision.wasDowngraded, true);
+  assert.ok(
+    decision.triggeredRedLines.some(
+      (r) => r.ruleId === 'consecutive_quality_guard'
+    )
+  );
+});
+
+test('紅線 8（進階跑者）：清晨 HRV 偏低 (39 ms) 時自動將高強度節奏跑降階為輕鬆跑', () => {
+  const profile = makeProfile({
+    personaId: 'advanced_runner',
+    baselineWeeklyKm: 55,
+    onboardingAnswers: { current_weekly_km: 55 },
+  });
+
+  const checkin: DailyCheckin = {
+    id: 'c-low-hrv',
+    userId: 'test-user',
+    checkinDate: '2026-12-03',
+    painMap: {},
+    sleepQuality: 3,
+    lifeStress: 2,
+    watchHrvMs: 39,
+  };
+
+  const decision = evaluateDailyDecision({
+    profile,
+    todayCheckin: checkin,
+    recentWorkouts: [],
+    plannedIntensity: 'tempo',
+    referenceDate: REF_DATE,
+  });
+
+  assert.equal(decision.recommendedIntensity, 'easy');
+  assert.equal(decision.wasDowngraded, true);
+  assert.ok(
+    decision.triggeredRedLines.some(
+      (r) => r.ruleId === 'low_hrv_fatigue_guard'
+    )
+  );
+});

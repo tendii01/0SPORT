@@ -332,6 +332,61 @@ export function evaluateDailyDecision(
     }
   }
 
+  // =========================================================================
+  // 紅線 5b（進階跑者）：手錶 HRV 偏低 (< 45 ms) 或連續兩日高強度保護（Hard/Easy 原則）
+  // =========================================================================
+  if (
+    profile.personaId === 'advanced_runner' &&
+    recommendedIntensity !== 'rest' &&
+    (recommendedIntensity === 'interval' ||
+      recommendedIntensity === 'tempo' ||
+      recommendedIntensity === 'long_run')
+  ) {
+    // 檢查昨日或今日是否剛完成高強度課表
+    const refMs = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate()
+    ).getTime();
+    const recentHardRun = recentWorkouts.find((w) => {
+      if (
+        w.intensity !== 'tempo' &&
+        w.intensity !== 'interval' &&
+        w.intensity !== 'long_run'
+      ) {
+        return false;
+      }
+      const wDate = new Date(`${w.workoutDate.slice(0, 10)}T00:00:00`).getTime();
+      const diffDays = Math.round((refMs - wDate) / (1000 * 60 * 60 * 24));
+      return diffDays === 0 || diffDays === 1;
+    });
+
+    if (recentHardRun) {
+      recommendedIntensity = 'easy';
+      recommendedDurationMinutes = Math.min(recommendedDurationMinutes, 40);
+      triggeredRedLines.push({
+        ruleId: 'consecutive_quality_guard',
+        severity: 'downgrade',
+        title: '高強度／恢復交替原則保護',
+        reason: `近期（${recentHardRun.workoutDate}）剛完成「${getIntensityLabel(
+          recentHardRun.intensity,
+          false
+        )}」，連續兩日執行高強度課表易降低訓練吸收率並累積疲勞。`,
+        actionTaken: '系統已自動調整為「輕鬆恢復跑（約 40 分鐘）」，讓身體完整吸收訓練刺激。',
+      });
+    } else if (watchHrv !== null && watchHrv < 45) {
+      recommendedIntensity = 'easy';
+      recommendedDurationMinutes = Math.min(recommendedDurationMinutes, 40);
+      triggeredRedLines.push({
+        ruleId: 'low_hrv_fatigue_guard',
+        severity: 'downgrade',
+        title: '清晨 HRV 偏低・心肺恢復保護',
+        reason: `手錶清晨 HRV 為 ${watchHrv} ms（偏保守疲勞區間），顯示自律神經與心肺仍在代謝前次負荷。`,
+        actionTaken: '系統已將今日高強度課表調整為「輕鬆跑（約 40 分鐘）」促進循環修復。',
+      });
+    }
+  }
+
   const wasDowngraded =
     INTENSITY_RANK[recommendedIntensity] < INTENSITY_RANK[originalIntensity] ||
     triggeredRedLines.some(
@@ -379,7 +434,10 @@ export function evaluateDailyDecision(
       ? `今日適合「${getIntensityLabel(recommendedIntensity, true)}」約 ${recommendedDurationMinutes} 分鐘，留意不聳肩、不勉強壓關節。`
       : hideJargon
       ? `今日建議「${getIntensityLabel(recommendedIntensity, true)}」約 ${recommendedDurationMinutes} 分鐘，平安完成就是滿分。`
-      : `可依原計畫執行「${getIntensityLabel(recommendedIntensity, false)}」，記得維持輕鬆控制不爆量。`;
+      : `安全紅線全部通過，今日最高可負荷「${getIntensityLabel(
+          recommendedIntensity,
+          false
+        )}」；實際安排請參考下方 AI 教練整合建議。`;
   }
 
   return {

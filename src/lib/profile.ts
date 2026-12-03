@@ -104,7 +104,15 @@ export async function getServerDashboardData(
   }
 
   const supabase = await createServerSupabaseClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const today = `${parts.find((p) => p.type === 'year')?.value ?? '2026'}-${
+    parts.find((p) => p.type === 'month')?.value ?? '01'
+  }-${parts.find((p) => p.type === 'day')?.value ?? '01'}`;
 
   const [checkinsRes, workoutsRes] = await Promise.all([
     supabase

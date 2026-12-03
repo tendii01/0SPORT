@@ -141,7 +141,7 @@ export function AdvancedDashboard({
 
         {/* Original vs Recommended Decision Comparison */}
         <div className="rounded-2xl bg-white/10 p-3.5 space-y-2">
-          <p className="text-xs text-slate-300">明日課表安全決策</p>
+          <p className="text-xs text-slate-300">今日安全紅線檢核結果</p>
           <div className="flex items-center gap-2 flex-wrap">
             <span
               className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
@@ -150,13 +150,15 @@ export function AdvancedDashboard({
                   : 'bg-emerald-500/20 text-emerald-200'
               }`}
             >
-              原定：{getIntensityLabel(decision.originalIntensity, false)}
+              {decision.wasDowngraded
+                ? `原定：${getIntensityLabel(decision.originalIntensity, false)}`
+                : `安全上限：${getIntensityLabel(decision.recommendedIntensity, false)}`}
             </span>
             {decision.wasDowngraded && (
               <>
                 <ArrowRight className="w-3.5 h-3.5 text-amber-300" />
                 <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950">
-                  強制降階：
+                  調整為：
                   {getIntensityLabel(decision.recommendedIntensity, false)}
                 </span>
               </>
