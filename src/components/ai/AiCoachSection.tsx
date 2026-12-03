@@ -27,6 +27,16 @@ interface AiCoachSectionProps {
   plannedIntensity?: WorkoutIntensity;
 }
 
+interface CachedAiReview {
+  date: string;
+  signature: string;
+  review: AiCoachReview;
+}
+
+function getReviewCacheKey(userId: string, personaId: string): string {
+  return `runsense_ai_review_v1_${userId}_${personaId}`;
+}
+
 export function AiCoachSection({
   profile,
   todayCheckin,
@@ -42,16 +52,6 @@ export function AiCoachSection({
   const [error, setError] = useState<string | null>(null);
   const [staleNotice, setStaleNotice] = useState(false);
 
-  // 當族群切換時清除前一個族群的復盤結果
-  const prevPersonaRef = useRef(profile.personaId);
-  useEffect(() => {
-    if (prevPersonaRef.current !== profile.personaId) {
-      prevPersonaRef.current = profile.personaId;
-      setReview(null);
-      setStaleNotice(false);
-    }
-  }, [profile.personaId]);
-
   // 當體感回報或訓練紀錄變動且已有復盤時，提示可重新產生最新復盤
   const contextSignature = JSON.stringify({
     personaId: profile.personaId,
@@ -65,6 +65,37 @@ export function AiCoachSection({
   });
 
   const lastGeneratedSignatureRef = useRef<string | null>(null);
+
+  // 切換分頁或重新開啟 App 時，自動還原今日已產生的 AI 復盤與 7 天課表（不需重複重跑）
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const today = getTodayDateString();
+    const cacheKey = getReviewCacheKey(profile.id, profile.personaId);
+
+    try {
+      const raw = window.localStorage.getItem(cacheKey);
+      if (!raw) {
+        setReview(null);
+        setStaleNotice(false);
+        lastGeneratedSignatureRef.current = null;
+        return;
+      }
+      const parsed = JSON.parse(raw) as CachedAiReview;
+      if (parsed && parsed.date === today && parsed.review) {
+        setReview(parsed.review);
+        lastGeneratedSignatureRef.current = parsed.signature;
+        setStaleNotice(parsed.signature !== contextSignature);
+      } else {
+        setReview(null);
+        setStaleNotice(false);
+        lastGeneratedSignatureRef.current = null;
+      }
+    } catch {
+      setReview(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id, profile.personaId]);
+
   useEffect(() => {
     if (
       review &&
@@ -80,6 +111,8 @@ export function AiCoachSection({
     setError(null);
     setStaleNotice(false);
 
+    const today = getTodayDateString();
+
     try {
       const res = await fetch('/api/ai-review', {
         method: 'POST',
@@ -89,7 +122,7 @@ export function AiCoachSection({
           todayCheckin,
           recentWorkouts,
           plannedIntensity,
-          clientToday: getTodayDateString(),
+          clientToday: today,
         }),
       });
 
@@ -98,8 +131,21 @@ export function AiCoachSection({
         throw new Error(data.error || '無法產生 AI 復盤，請稍後再試');
       }
 
-      setReview(data.review as AiCoachReview);
+      const nextReview = data.review as AiCoachReview;
+      setReview(nextReview);
       lastGeneratedSignatureRef.current = contextSignature;
+
+      try {
+        const cacheKey = getReviewCacheKey(profile.id, profile.personaId);
+        const payload: CachedAiReview = {
+          date: today,
+          signature: contextSignature,
+          review: nextReview,
+        };
+        window.localStorage.setItem(cacheKey, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '連線發生錯誤');
     } finally {
