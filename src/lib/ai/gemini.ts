@@ -17,9 +17,9 @@ import type {
 
 const GEMINI_ATTEMPTS: { model: string; disableThinking: boolean }[] = [
   { model: 'gemini-3.8-flash', disableThinking: false },
+  { model: 'gemini-3.5-flash-lite', disableThinking: false },
   { model: 'gemini-flash-latest', disableThinking: false },
-  { model: 'gemini-2.5-flash', disableThinking: false },
-  { model: 'gemini-2.5-flash-lite', disableThinking: false },
+  { model: 'gemini-flash-lite-latest', disableThinking: false },
 ];
 
 async function discoverFallbackFlashModel(apiKey: string): Promise<string | null> {
@@ -679,7 +679,7 @@ export async function generateAiCoachReview(params: {
           `[AI Review] Gemini ${model} 回傳錯誤 ${response.status}:`,
           errBody.slice(0, 400)
         );
-        // 若所有預設模型都 404，自動向 Gemini API 查詢目前最新可用的 Flash 模型
+        // 若遇 Google 伺服器短暫高負載 (503)，先快速切下一個最新備援模型（如 gemini-3.5-flash-lite）
         if (i === attempts.length - 1 && !triedAutoDiscovery) {
           triedAutoDiscovery = true;
           const discovered = await discoverFallbackFlashModel(apiKey);
