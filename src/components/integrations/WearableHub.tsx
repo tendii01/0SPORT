@@ -29,6 +29,7 @@ export function WearableHub({
   onWorkoutsImported,
 }: WearableHubProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const showStrava = process.env.NEXT_PUBLIC_ENABLE_STRAVA_LOGIN === 'true';
   const [syncingStrava, setSyncingStrava] = useState(false);
   const [importingFile, setImportingFile] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -198,54 +199,66 @@ export function WearableHub({
         <div className="flex items-center gap-2">
           <Watch className="w-4 h-4 text-orange-500" />
           <h3 className="text-sm font-bold text-slate-900">
-            穿戴裝置同步中心（Strava × Garmin × COROS）
+            {showStrava
+              ? '穿戴裝置同步中心（Strava × Garmin × COROS）'
+              : '穿戴裝置活動檔匯入（Garmin × COROS）'}
           </h3>
         </div>
         <p className="text-xs text-slate-500 leading-relaxed">
-          一條 Strava 管線即可自動承接 Garmin / COROS / Apple Watch 活動，也支援直接匯入 Garmin / COROS 匯出的 <code>.tcx</code> / <code>.gpx</code> 檔案。
+          {showStrava ? (
+            <>
+              一條 Strava 管線即可自動承接 Garmin / COROS / Apple Watch 活動，也支援直接匯入 Garmin / COROS 匯出的 <code>.tcx</code> / <code>.gpx</code> 檔案。
+            </>
+          ) : (
+            <>
+              支援直接匯入 Garmin Connect 或 COROS 匯出的 <code>.tcx</code> / <code>.gpx</code> 活動檔，自動解析距離、配速與平均心率。
+            </>
+          )}
         </p>
       </div>
 
-      {/* Strava Action Row */}
-      <div className="rounded-2xl bg-orange-50/70 border border-orange-200/80 p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Activity className="w-4 h-4 text-orange-600" />
-            <span className="text-xs font-bold text-orange-950">
-              Strava OAuth2 串接（推薦橋接 Garmin / COROS）
+      {/* Strava Action Row（僅於 NEXT_PUBLIC_ENABLE_STRAVA_LOGIN=true 時顯示） */}
+      {showStrava && (
+        <div className="rounded-2xl bg-orange-50/70 border border-orange-200/80 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Activity className="w-4 h-4 text-orange-600" />
+              <span className="text-xs font-bold text-orange-950">
+                Strava OAuth2 串接（推薦橋接 Garmin / COROS）
+              </span>
+            </div>
+            <span className="rounded-full bg-white border border-orange-200 px-2 py-0.5 text-xs font-semibold text-orange-700">
+              {profile.stravaConnected ? '已連結' : '可立即開通'}
             </span>
           </div>
-          <span className="rounded-full bg-white border border-orange-200 px-2 py-0.5 text-xs font-semibold text-orange-700">
-            {profile.stravaConnected ? '已連結' : '可立即開通'}
-          </span>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleConnectStravaOAuth}
-            disabled={syncingStrava}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-[0.99] transition py-2.5 px-3 text-xs font-bold text-white"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>{profile.stravaConnected ? '重新授權 Strava' : '連結 Strava'}</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleConnectStravaOAuth}
+              disabled={syncingStrava}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-[0.99] transition py-2.5 px-3 text-xs font-bold text-white"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{profile.stravaConnected ? '重新授權 Strava' : '連結 Strava'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSyncStrava(true)}
-            disabled={syncingStrava}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-orange-100/60 border border-orange-300 active:scale-[0.99] transition py-2.5 px-3 text-xs font-bold text-orange-900"
-          >
-            {syncingStrava ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="w-3.5 h-3.5" />
-            )}
-            <span>模擬同步 3 筆活動</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSyncStrava(true)}
+              disabled={syncingStrava}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-orange-100/60 border border-orange-300 active:scale-[0.99] transition py-2.5 px-3 text-xs font-bold text-orange-900"
+            >
+              {syncingStrava ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>模擬同步 3 筆活動</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Garmin / COROS Direct File Import (.tcx / .gpx) */}
       <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
@@ -294,26 +307,28 @@ export function WearableHub({
       </div>
 
       {/* Platform Status Reference Cards */}
-      <div className="space-y-2">
-        {WEARABLE_PROVIDER_LIST.filter((p) => p.id !== 'strava').map((provider) => (
-          <div
-            key={provider.id}
-            className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 space-y-1"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-900">
-                {provider.name}
-              </span>
-              <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs font-medium">
-                企業 API 審核預留・支援 Strava 橋接與檔匯入
-              </span>
+      {showStrava && (
+        <div className="space-y-2">
+          {WEARABLE_PROVIDER_LIST.filter((p) => p.id !== 'strava').map((provider) => (
+            <div
+              key={provider.id}
+              className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900">
+                  {provider.name}
+                </span>
+                <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs font-medium">
+                  企業 API 審核預留・支援檔案匯入
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {provider.bridgeNote}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {provider.bridgeNote}
-            </p>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {statusMessage && (
         <div className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 leading-relaxed">

@@ -176,15 +176,15 @@ export const PERSONA_CONFIGS: Record<PersonaId, PersonaConfig> = {
     badge: '手錶盲區補強',
     tagline: '整合穿戴數據與 10 秒局部體感，守住防傷紅線',
     description:
-      '補足 Garmin / COROS 只看心肺與 HRV 的盲區。結合預留 Strava 數據欄位與每日局部痠痛監測，不讓高 HRV 誤導你帶傷硬撐強度課表。',
+      '補足 Garmin / COROS 只看心肺與 HRV 的盲區。結合穿戴裝置數據（配速、心率、HRV）與每日局部痠痛監測，不讓高 HRV 誤導你帶傷硬撐強度課表。',
     highlights: [
-      '預留 Strava 數據欄位：配速、心率、HRV、週跑量',
+      '整合穿戴指標：配速、心率、HRV、週跑量與活動檔匯入',
       '每日 10 秒體感回報：局部痠痛 + 睡眠 + 生活壓力',
       '安全紅線：週跑量增幅嚴格限制 ≤ 10%',
       '安全紅線：任一部位痠痛 ≥ 4 分，無視高 HRV 強制降階課表',
     ],
     requiresWatch: false,
-    watchLabel: '支援手錶 / Strava 欄位預留',
+    watchLabel: '支援手錶數據與 TCX / GPX 匯入',
     workoutInputMode: 'strava_and_checkin',
     monitoredBodyParts: RUNNING_BODY_PARTS,
     safetyRedLines: {
@@ -194,7 +194,7 @@ export const PERSONA_CONFIGS: Record<PersonaId, PersonaConfig> = {
     },
     ui: {
       hideTechnicalJargon: false,
-      showStravaIntegration: true,
+      showStravaIntegration: process.env.NEXT_PUBLIC_ENABLE_STRAVA_LOGIN === 'true',
       primaryMetricLabel: '週跑量安全帶',
       encouragementTone: 'analytical',
       accentColor: 'indigo',
@@ -230,27 +230,15 @@ export const PERSONA_CONFIGS: Record<PersonaId, PersonaConfig> = {
       {
         id: 'adv_watch',
         fieldKey: 'watch_platform',
-        title: '目前主要使用哪款運動手錶或數據平台？',
-        subtitle: '協助我們對應 HRV、心率與後續 Strava 匯入欄位',
+        title: '目前主要使用哪款運動手錶或紀錄方式？',
+        subtitle: '協助我們對應 HRV、心率與活動檔（.tcx / .gpx）匯入格式',
         type: 'single_select',
         required: true,
         options: [
-          { value: 'garmin', label: 'Garmin', description: '搭配 Garmin Connect / Strava' },
-          { value: 'coros', label: 'COROS', description: '搭配 COROS App / Strava' },
-          { value: 'apple_watch', label: 'Apple Watch', description: '搭配體能訓練 / Strava' },
-          { value: 'other', label: '其他錶款或手機紀錄', description: '手動輸入或由 Strava 同步' },
-        ],
-      },
-      {
-        id: 'adv_strava_mode',
-        fieldKey: 'strava_ready',
-        title: '是否於儀表板開啟 Strava 進階數據欄位？',
-        subtitle: '將顯示配速、心率、HRV 與週跑量監控區（Phase 4 開放自動同步）',
-        type: 'single_select',
-        required: true,
-        options: [
-          { value: 'yes', label: '開啟完整進階欄位（推薦）', description: '顯示配速、平均心率、HRV 與 Strava 同步狀態' },
-          { value: 'manual', label: '先以手動輸入＋10 秒體感為主', description: '保留欄位但簡化外部同步提示' },
+          { value: 'garmin', label: 'Garmin', description: '搭配 Garmin Connect 數據或 .tcx / .gpx 匯入' },
+          { value: 'coros', label: 'COROS', description: '搭配 COROS App 數據或 .tcx / .gpx 匯入' },
+          { value: 'apple_watch', label: 'Apple Watch', description: '搭配體能訓練數據與手動紀錄' },
+          { value: 'other', label: '其他錶款或手機紀錄', description: '手動輸入距離、配速與 10 秒體感' },
         ],
       },
       {

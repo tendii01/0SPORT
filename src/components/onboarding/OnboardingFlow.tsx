@@ -653,7 +653,7 @@ export function OnboardingFlow({
                   <li className="flex items-start gap-2">
                     <span className="text-indigo-400 font-bold">•</span>
                     <span>
-                      <strong className="text-white">Strava 數據欄位已預留</strong>
+                      <strong className="text-white">穿戴數據與檔案匯入已就緒</strong>
                       ：儀表板將開啟配速、心率、HRV、週跑量與每日 10 秒體感回報區。
                     </span>
                   </li>

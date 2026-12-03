@@ -312,7 +312,7 @@ export function AdvancedDashboard({
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-orange-500" />
             <span className="text-sm font-bold text-slate-900">
-              Strava / 穿戴數據欄位
+              穿戴裝置數據欄位
             </span>
           </div>
           <button
@@ -321,7 +321,7 @@ export function AdvancedDashboard({
             className="inline-flex items-center gap-1 rounded-full bg-orange-50 hover:bg-orange-100 border border-orange-200 px-2.5 py-1 text-xs font-semibold text-orange-700 transition"
           >
             <Link2 className="w-3 h-3" />
-            <span>同步中心</span>
+            <span>匯入活動檔</span>
           </button>
         </div>
 
