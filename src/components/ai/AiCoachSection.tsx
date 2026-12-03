@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { getPersonaConfig } from '@/config/personas';
+import { getTodayDateString } from '@/lib/guest-data';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
 import type {
   AiCoachReview,
@@ -88,6 +89,7 @@ export function AiCoachSection({
           todayCheckin,
           recentWorkouts,
           plannedIntensity,
+          clientToday: getTodayDateString(),
         }),
       });
 

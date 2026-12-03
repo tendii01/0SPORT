@@ -15,7 +15,11 @@ import type {
   WorkoutLog,
 } from '@/types';
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'] as const;
+const GEMINI_ATTEMPTS: { model: string; disableThinking: boolean }[] = [
+  { model: 'gemini-2.5-flash', disableThinking: true },
+  { model: 'gemini-2.5-flash', disableThinking: false },
+  { model: 'gemini-2.0-flash', disableThinking: false },
+];
 
 const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 
@@ -36,23 +40,51 @@ const YOGA_INTENSITIES: WorkoutIntensity[] = [
   'yoga_flow',
 ];
 
-export function buildNext7DaysDates(referenceDate: Date = new Date()) {
-  const result: { dayOffset: number; dayLabel: string; date: string }[] = [];
+export interface Next7DayDate {
+  dayOffset: number;
+  dayLabel: string;
+  date: string;
+  weekday: number; // 0 = 週日 .. 6 = 週六
+}
+
+function getTaipeiTodayString(referenceDate: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(referenceDate);
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+export function buildNext7DaysDates(
+  referenceDate: Date = new Date(),
+  clientToday?: string
+): Next7DayDate[] {
+  const baseDateStr =
+    clientToday && /^\d{4}-\d{2}-\d{2}$/.test(clientToday)
+      ? clientToday
+      : getTaipeiTodayString(referenceDate);
+
+  const [baseY, baseM, baseD] = baseDateStr.split('-').map(Number);
+  const result: Next7DayDate[] = [];
+
   for (let i = 0; i < 7; i++) {
-    const d = new Date(
-      referenceDate.getFullYear(),
-      referenceDate.getMonth(),
-      referenceDate.getDate() + i
-    );
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const wd = WEEKDAY_ZH[d.getDay()];
+    const d = new Date(Date.UTC(baseY, baseM - 1, baseD + i));
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const weekday = d.getUTCDay();
+    const wd = WEEKDAY_ZH[weekday];
     const prefix = i === 0 ? '今天' : i === 1 ? '明天' : `${m}/${day}`;
     result.push({
       dayOffset: i,
       dayLabel: `${prefix} (${wd})`,
       date: `${y}-${m}-${day}`,
+      weekday,
     });
   }
   return result;
@@ -196,7 +228,7 @@ function clampSevenDayPlan(
 function buildFallbackSevenDayPlan(
   profile: UserProfile,
   decision: ExtendedDailyDecision,
-  dates: { dayOffset: number; dayLabel: string; date: string }[]
+  dates: Next7DayDate[]
 ): SevenDayPlanItem[] {
   const comfortDuration = Number(
     profile.onboardingAnswers.comfort_duration ??
@@ -335,74 +367,115 @@ function buildFallbackSevenDayPlan(
     });
   }
 
-  // Advanced Runner 7-day adaptive template
-  const template: {
-    intensity: WorkoutIntensity;
-    title: string;
-    durationMinutes: number;
-    focus: string;
-  }[] = [
-    {
-      intensity: decision.recommendedIntensity,
-      title: getIntensityLabel(decision.recommendedIntensity, false),
-      durationMinutes: decision.recommendedDurationMinutes,
-      focus: decision.wasDowngraded
-        ? '已由安全紅線強制降階，嚴禁追加強度'
-        : '依今日雙層檢核執行，維持穩定節奏',
-    },
-    {
-      intensity: decision.wasDowngraded ? 'easy' : 'steady',
-      title: decision.wasDowngraded ? '降階緩衝輕鬆跑' : '有氧輕鬆恢復跑',
-      durationMinutes: decision.wasDowngraded ? 30 : 40,
-      focus: decision.wasDowngraded
-        ? '觀察昨日痠痛部位是否降至 ≤ 2 分再評估恢復強度'
-        : '低心率有氧堆量，控管於週跑量 +10% 紅線內',
-    },
-    {
-      intensity: 'rest',
-      title: '完全休跑／滾筒放鬆',
-      durationMinutes: 0,
-      focus: '針對重點盯防肌群伸展與補眠',
-    },
-    {
-      intensity: decision.maxPainScore >= 4 ? 'easy' : 'tempo',
-      title: decision.maxPainScore >= 4 ? '保守有氧輕鬆跑' : '節奏跑（閾值控制）',
-      durationMinutes: 45,
-      focus:
-        decision.maxPainScore >= 4
+  // Advanced Runner 7-day adaptive template（嚴格對應實際星期幾，週六才排長距離、週日才排週日恢復）
+  let weekdayQualityAssigned = false;
+
+  return dates.map((d, idx) => {
+    if (idx === 0) {
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: decision.recommendedIntensity,
+        title: getIntensityLabel(decision.recommendedIntensity, false),
+        durationMinutes: decision.recommendedDurationMinutes,
+        focus: decision.wasDowngraded
+          ? '已由安全紅線強制降階，嚴禁追加強度'
+          : '依今日雙層檢核執行，維持穩定節奏',
+        isAdjustedByRedLine: decision.wasDowngraded,
+      };
+    }
+
+    // 週六：長距離有氧（若處於紅燈或痠痛警戒則自動降量）
+    if (d.weekday === 6) {
+      const reduced = decision.statusLevel === 'red' || decision.maxPainScore >= 4;
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: reduced ? 'easy' : 'long_run',
+        title: reduced ? '週末降量輕鬆跑' : '週末長距離有氧',
+        durationMinutes: reduced ? 40 : 75,
+        focus: reduced
+          ? '近期曾觸發紅線，週末先以低衝擊有氧保護關節'
+          : '嚴格守住 +10% 週跑量上限，不貪多里程',
+        isAdjustedByRedLine: reduced,
+      };
+    }
+
+    // 週日：完全恢復日
+    if (d.weekday === 0) {
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: 'rest',
+        title: '週日完全恢復日',
+        durationMinutes: 0,
+        focus: '檢視本週總里程與關節回饋，補眠與滾筒放鬆',
+        isAdjustedByRedLine: false,
+      };
+    }
+
+    // 週一或週五：休跑或輕鬆恢復跑
+    if (d.weekday === 1 || d.weekday === 5) {
+      const isRestDay = d.weekday === 1;
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: isRestDay ? 'rest' : 'easy',
+        title: isRestDay ? '完全休跑／滾筒放鬆' : '有氧輕鬆恢復跑',
+        durationMinutes: isRestDay ? 0 : 35,
+        focus: isRestDay
+          ? '針對重點盯防肌群伸展與補眠，為新的一週蓄力'
+          : '低心率有氧堆量，控管於週跑量 +10% 紅線內',
+        isAdjustedByRedLine: false,
+      };
+    }
+
+    // 週二、週三、週四：安排一次質量節奏跑，其餘為輕鬆／穩定有氧
+    if (idx === 1 && decision.wasDowngraded) {
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: 'easy',
+        title: '降階緩衝輕鬆跑',
+        durationMinutes: 30,
+        focus: '觀察昨日痠痛部位是否降至 ≤ 2 分再評估恢復強度',
+        isAdjustedByRedLine: true,
+      };
+    }
+
+    if (!weekdayQualityAssigned && (d.weekday === 2 || d.weekday === 3 || d.weekday === 4)) {
+      weekdayQualityAssigned = true;
+      const blockedByPain = decision.maxPainScore >= 4;
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: blockedByPain ? 'easy' : 'tempo',
+        title: blockedByPain ? '保守有氧輕鬆跑' : '節奏跑（閾值控制）',
+        durationMinutes: 45,
+        focus: blockedByPain
           ? '本週曾觸發傷痛紅線，暫緩質量課表'
           : '僅在當日體感全部位 ≤ 2 分時執行',
-    },
-    {
+        isAdjustedByRedLine: blockedByPain,
+      };
+    }
+
+    return {
+      dayOffset: idx,
+      dayLabel: d.dayLabel,
+      date: d.date,
       intensity: 'easy',
       title: '輕鬆恢復跑',
       durationMinutes: 35,
-      focus: '高步頻小步幅，促進下肢循環',
-    },
-    {
-      intensity: decision.statusLevel === 'red' ? 'easy' : 'long_run',
-      title: decision.statusLevel === 'red' ? '降量輕鬆長跑' : '週末長距離有氧',
-      durationMinutes: decision.statusLevel === 'red' ? 45 : 75,
-      focus: '嚴格守住 +10% 週跑量上限，不貪多里程',
-    },
-    {
-      intensity: 'rest',
-      title: '週日完全恢復日',
-      durationMinutes: 0,
-      focus: '檢視本週總里程與關節回饋',
-    },
-  ];
-
-  return dates.map((d, idx) => ({
-    dayOffset: idx,
-    dayLabel: d.dayLabel,
-    date: d.date,
-    ...template[idx],
-    isAdjustedByRedLine:
-      (idx === 0 && decision.wasDowngraded) ||
-      (idx === 1 && decision.wasDowngraded) ||
-      (idx === 3 && decision.maxPainScore >= 4),
-  }));
+      focus: '高步頻小步幅，促進下肢循環與有氧打底',
+      isAdjustedByRedLine: false,
+    };
+  });
 }
 
 export function buildFallbackAiReview(
@@ -410,9 +483,10 @@ export function buildFallbackAiReview(
   todayCheckin: DailyCheckin | null,
   recentWorkouts: WorkoutLog[],
   decision: ExtendedDailyDecision,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  clientToday?: string
 ): AiCoachReview {
-  const dates = buildNext7DaysDates(referenceDate);
+  const dates = buildNext7DaysDates(referenceDate, clientToday);
   const { alertParts } = extractHighestPain(todayCheckin?.painMap);
   const topSorePart = alertParts[0];
   const isYoga = profile.personaId === 'yoga_mindful';
@@ -500,21 +574,26 @@ export async function generateAiCoachReview(params: {
   recentWorkouts: WorkoutLog[];
   decision: ExtendedDailyDecision;
   referenceDate?: Date;
-}): Promise<AiCoachReview> {
-  const { profile, todayCheckin, recentWorkouts, decision } = params;
+  clientToday?: string;
+}): Promise<{ review: AiCoachReview; debugStatus: string }> {
+  const { profile, todayCheckin, recentWorkouts, decision, clientToday } = params;
   const referenceDate = params.referenceDate ?? new Date();
-  const datesNext7Days = buildNext7DaysDates(referenceDate);
+  const datesNext7Days = buildNext7DaysDates(referenceDate, clientToday);
 
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     console.warn('[AI Review] GEMINI_API_KEY 未設定或格式無效，使用安全規則模式');
-    return buildFallbackAiReview(
-      profile,
-      todayCheckin,
-      recentWorkouts,
-      decision,
-      referenceDate
-    );
+    return {
+      review: buildFallbackAiReview(
+        profile,
+        todayCheckin,
+        recentWorkouts,
+        decision,
+        referenceDate,
+        clientToday
+      ),
+      debugStatus: 'missing_api_key',
+    };
   }
 
   const systemInstruction = buildSystemInstruction(profile);
@@ -526,14 +605,16 @@ export async function generateAiCoachReview(params: {
     datesNext7Days,
   });
 
-  for (const model of GEMINI_MODELS) {
+  let lastDebugStatus = 'unknown_error';
+
+  for (const attempt of GEMINI_ATTEMPTS) {
+    const { model, disableThinking } = attempt;
     try {
       const generationConfig: Record<string, unknown> = {
         temperature: 0.4,
         responseMimeType: 'application/json',
       };
-      // gemini-2.5-flash 預設開啟思考鏈會拉長延遲，關閉 thinking 可將回應壓在 1-2 秒內
-      if (model.startsWith('gemini-2.5')) {
+      if (disableThinking) {
         generationConfig.thinkingConfig = { thinkingBudget: 0 };
       }
 
@@ -562,9 +643,10 @@ export async function generateAiCoachReview(params: {
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
+        lastDebugStatus = `${model}_http_${response.status}`;
         console.error(
-          `[AI Review] Gemini ${model} 回傳錯誤 ${response.status}:`,
-          errBody.slice(0, 300)
+          `[AI Review] Gemini ${model} (thinkingOff=${disableThinking}) 回傳錯誤 ${response.status}:`,
+          errBody.slice(0, 400)
         );
         continue;
       }
@@ -577,6 +659,7 @@ export async function generateAiCoachReview(params: {
 
       const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) {
+        lastDebugStatus = `${model}_empty_response`;
         console.error(`[AI Review] Gemini ${model} 回傳內容為空`);
         continue;
       }
@@ -587,7 +670,8 @@ export async function generateAiCoachReview(params: {
         todayCheckin,
         recentWorkouts,
         decision,
-        referenceDate
+        referenceDate,
+        clientToday
       );
 
       const safePlan = clampSevenDayPlan(
@@ -600,18 +684,22 @@ export async function generateAiCoachReview(params: {
       );
 
       return {
-        source: 'gemini',
-        modelName: model,
-        generatedAt: new Date().toISOString(),
-        coachHeadline: parsed.coachHeadline?.trim() || fallback.coachHeadline,
-        dailyReview: parsed.dailyReview?.trim() || fallback.dailyReview,
-        injuryPreventionTip:
-          parsed.injuryPreventionTip?.trim() || fallback.injuryPreventionTip,
-        tomorrowAdjustment:
-          parsed.tomorrowAdjustment?.trim() || fallback.tomorrowAdjustment,
-        sevenDayPlan: safePlan,
+        review: {
+          source: 'gemini',
+          modelName: model,
+          generatedAt: new Date().toISOString(),
+          coachHeadline: parsed.coachHeadline?.trim() || fallback.coachHeadline,
+          dailyReview: parsed.dailyReview?.trim() || fallback.dailyReview,
+          injuryPreventionTip:
+            parsed.injuryPreventionTip?.trim() || fallback.injuryPreventionTip,
+          tomorrowAdjustment:
+            parsed.tomorrowAdjustment?.trim() || fallback.tomorrowAdjustment,
+          sevenDayPlan: safePlan,
+        },
+        debugStatus: `ok_${model}`,
       };
     } catch (err) {
+      lastDebugStatus = `${model}_exception`;
       console.error(
         `[AI Review] Gemini ${model} 呼叫例外:`,
         err instanceof Error ? err.message : err
@@ -619,11 +707,15 @@ export async function generateAiCoachReview(params: {
     }
   }
 
-  return buildFallbackAiReview(
-    profile,
-    todayCheckin,
-    recentWorkouts,
-    decision,
-    referenceDate
-  );
+  return {
+    review: buildFallbackAiReview(
+      profile,
+      todayCheckin,
+      recentWorkouts,
+      decision,
+      referenceDate,
+      clientToday
+    ),
+    debugStatus: lastDebugStatus,
+  };
 }

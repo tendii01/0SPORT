@@ -9,12 +9,15 @@ import type {
 } from '@/types';
 
 export const maxDuration = 30;
+// 固定在東京／新加坡／美東節點執行，避開不支援 Gemini API 的香港節點 (hkg1)
+export const preferredRegion = ['hnd1', 'sin1', 'iad1'];
 
 interface AiReviewRequestBody {
   profile: UserProfile;
   todayCheckin: DailyCheckin | null;
   recentWorkouts: WorkoutLog[];
   plannedIntensity?: WorkoutIntensity;
+  clientToday?: string;
 }
 
 export async function POST(request: Request) {
@@ -39,15 +42,18 @@ export async function POST(request: Request) {
     plannedIntensity: body.plannedIntensity,
   });
 
-  // 第二層：將不可妥協的紅線上限注入 Gemini 復盤引擎（無金鑰時自動切換安全離線教練）
-  const review = await generateAiCoachReview({
+  // 第二層：將不可妥協的紅線上限注入 Gemini 復盤引擎（無金鑰或異常時自動切換安全規則教練）
+  const { review, debugStatus } = await generateAiCoachReview({
     profile: body.profile,
     todayCheckin: body.todayCheckin ?? null,
     recentWorkouts: Array.isArray(body.recentWorkouts)
       ? body.recentWorkouts
       : [],
     decision,
+    clientToday: body.clientToday,
   });
 
-  return NextResponse.json({ decision, review });
+  const res = NextResponse.json({ decision, review });
+  res.headers.set('X-AI-Status', debugStatus);
+  return res;
 }
