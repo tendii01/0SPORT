@@ -286,6 +286,7 @@ export function WearableHub({
           <input
             ref={fileInputRef}
             type="file"
+            accept="application/octet-stream,.tcx,.gpx"
             onChange={handleFileChange}
             disabled={importingFile}
             className="sr-only"
