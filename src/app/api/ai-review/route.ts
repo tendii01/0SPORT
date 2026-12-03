@@ -8,6 +8,8 @@ import type {
   WorkoutLog,
 } from '@/types';
 
+export const maxDuration = 30;
+
 interface AiReviewRequestBody {
   profile: UserProfile;
   todayCheckin: DailyCheckin | null;

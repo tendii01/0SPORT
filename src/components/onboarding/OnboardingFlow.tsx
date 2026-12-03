@@ -560,7 +560,7 @@ export function OnboardingFlow({
                 你的「{persona.name}」安全紅線設定
               </h2>
               <p className="text-xs text-slate-500 leading-relaxed">
-                以下規則將由 TypeScript 安全引擎強制執行，未來每次 AI 課表建議都不可違背這些底線。
+                以下規則將由系統安全紅線強制執行，每次 AI 課表建議都絕不違背這些底線。
               </p>
             </div>
 

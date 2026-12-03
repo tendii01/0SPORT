@@ -15,7 +15,7 @@ import type {
   WorkoutLog,
 } from '@/types';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'] as const;
 
 const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 
@@ -58,9 +58,31 @@ export function buildNext7DaysDates(referenceDate: Date = new Date()) {
   return result;
 }
 
+function getGeminiApiKey(): string | null {
+  const key = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_GEMINI_API_KEY ||
+    ''
+  ).trim();
+  if (!key || key.length <= 10 || key.includes('your-gemini-api-key')) {
+    return null;
+  }
+  return key;
+}
+
 export function isGeminiConfigured(): boolean {
-  const key = process.env.GEMINI_API_KEY;
-  return Boolean(key && key.trim().length > 10 && !key.includes('your-gemini-api-key'));
+  return Boolean(getGeminiApiKey());
+}
+
+function stripJsonFences(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('```')) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .trim();
+  }
+  return trimmed;
 }
 
 /**
@@ -483,7 +505,9 @@ export async function generateAiCoachReview(params: {
   const referenceDate = params.referenceDate ?? new Date();
   const datesNext7Days = buildNext7DaysDates(referenceDate);
 
-  if (!isGeminiConfigured()) {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    console.warn('[AI Review] GEMINI_API_KEY 未設定或格式無效，使用安全規則模式');
     return buildFallbackAiReview(
       profile,
       todayCheckin,
@@ -493,7 +517,6 @@ export async function generateAiCoachReview(params: {
     );
   }
 
-  const apiKey = process.env.GEMINI_API_KEY!;
   const systemInstruction = buildSystemInstruction(profile);
   const userPrompt = buildUserPrompt({
     profile,
@@ -503,97 +526,104 @@ export async function generateAiCoachReview(params: {
     datesNext7Days,
   });
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemInstruction }],
-          },
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: userPrompt }],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.4,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: AbortSignal.timeout(20000),
+  for (const model of GEMINI_MODELS) {
+    try {
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.4,
+        responseMimeType: 'application/json',
+      };
+      // gemini-2.5-flash 預設開啟思考鏈會拉長延遲，關閉 thinking 可將回應壓在 1-2 秒內
+      if (model.startsWith('gemini-2.5')) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
       }
-    );
 
-    if (!response.ok) {
-      return buildFallbackAiReview(
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          apiKey
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction }],
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: userPrompt }],
+              },
+            ],
+            generationConfig,
+          }),
+          signal: AbortSignal.timeout(18000),
+        }
+      );
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        console.error(
+          `[AI Review] Gemini ${model} 回傳錯誤 ${response.status}:`,
+          errBody.slice(0, 300)
+        );
+        continue;
+      }
+
+      const payload = (await response.json()) as {
+        candidates?: {
+          content?: { parts?: { text?: string }[] };
+        }[];
+      };
+
+      const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        console.error(`[AI Review] Gemini ${model} 回傳內容為空`);
+        continue;
+      }
+
+      const parsed = JSON.parse(stripJsonFences(rawText)) as Partial<AiCoachReview>;
+      const fallback = buildFallbackAiReview(
         profile,
         todayCheckin,
         recentWorkouts,
         decision,
         referenceDate
       );
-    }
 
-    const payload = (await response.json()) as {
-      candidates?: {
-        content?: { parts?: { text?: string }[] };
-      }[];
-    };
-
-    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return buildFallbackAiReview(
+      const safePlan = clampSevenDayPlan(
+        Array.isArray(parsed.sevenDayPlan)
+          ? parsed.sevenDayPlan
+          : fallback.sevenDayPlan,
         profile,
-        todayCheckin,
-        recentWorkouts,
         decision,
-        referenceDate
+        datesNext7Days
+      );
+
+      return {
+        source: 'gemini',
+        modelName: model,
+        generatedAt: new Date().toISOString(),
+        coachHeadline: parsed.coachHeadline?.trim() || fallback.coachHeadline,
+        dailyReview: parsed.dailyReview?.trim() || fallback.dailyReview,
+        injuryPreventionTip:
+          parsed.injuryPreventionTip?.trim() || fallback.injuryPreventionTip,
+        tomorrowAdjustment:
+          parsed.tomorrowAdjustment?.trim() || fallback.tomorrowAdjustment,
+        sevenDayPlan: safePlan,
+      };
+    } catch (err) {
+      console.error(
+        `[AI Review] Gemini ${model} 呼叫例外:`,
+        err instanceof Error ? err.message : err
       );
     }
-
-    const parsed = JSON.parse(rawText) as Partial<AiCoachReview>;
-    const fallback = buildFallbackAiReview(
-      profile,
-      todayCheckin,
-      recentWorkouts,
-      decision,
-      referenceDate
-    );
-
-    const safePlan = clampSevenDayPlan(
-      Array.isArray(parsed.sevenDayPlan)
-        ? parsed.sevenDayPlan
-        : fallback.sevenDayPlan,
-      profile,
-      decision,
-      datesNext7Days
-    );
-
-    return {
-      source: 'gemini',
-      modelName: GEMINI_MODEL,
-      generatedAt: new Date().toISOString(),
-      coachHeadline: parsed.coachHeadline?.trim() || fallback.coachHeadline,
-      dailyReview: parsed.dailyReview?.trim() || fallback.dailyReview,
-      injuryPreventionTip:
-        parsed.injuryPreventionTip?.trim() || fallback.injuryPreventionTip,
-      tomorrowAdjustment:
-        parsed.tomorrowAdjustment?.trim() || fallback.tomorrowAdjustment,
-      sevenDayPlan: safePlan,
-    };
-  } catch {
-    return buildFallbackAiReview(
-      profile,
-      todayCheckin,
-      recentWorkouts,
-      decision,
-      referenceDate
-    );
   }
+
+  return buildFallbackAiReview(
+    profile,
+    todayCheckin,
+    recentWorkouts,
+    decision,
+    referenceDate
+  );
 }

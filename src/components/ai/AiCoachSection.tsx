@@ -135,11 +135,11 @@ export function AiCoachSection({
               }`}
             />
             <h3 className="text-sm font-bold text-slate-900">
-              AI 雙層教練復盤 × 未來 7 天課表
+              AI 專屬教練復盤 × 未來 7 天課表
             </h3>
           </div>
           <p className="text-xs text-slate-500">
-            先由 TypeScript 鎖定安全紅線，再由 Gemini 生成個人化復盤建議
+            先為你守住防受傷安全紅線，再量身產出個人化復盤與課表
           </p>
         </div>
 
@@ -219,8 +219,8 @@ export function AiCoachSection({
             >
               <Sparkles className="w-3 h-3" />
               {review.source === 'gemini'
-                ? `Gemini API (${review.modelName}) 復盤`
-                : '安全規則離線教練（填入 GEMINI_API_KEY 解鎖 Gemini）'}
+                ? 'AI 教練即時深度復盤'
+                : '安全規則即時分析'}
             </span>
           </div>
 
