@@ -2,7 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRightLeft, SlidersHorizontal, Smartphone } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  ChevronDown,
+  ChevronRight,
+  Edit3,
+  SlidersHorizontal,
+  Smartphone,
+  Watch,
+} from 'lucide-react';
 import { MobileShell, type NavTabId } from '@/components/layout/MobileShell';
 import { BeginnerDashboard } from '@/components/dashboard/BeginnerDashboard';
 import { AdvancedDashboard } from '@/components/dashboard/AdvancedDashboard';
@@ -50,6 +58,9 @@ export function DashboardClient({
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
+  const [workoutEntryMode, setWorkoutEntryMode] = useState<
+    'none' | 'import' | 'manual'
+  >('none');
   const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(
     initialTodayCheckin
   );
@@ -290,8 +301,14 @@ export function DashboardClient({
             decision={liveDecision}
             plannedIntensity={plannedIntensity}
             onGoToCheckin={() => setActiveTab('checkin')}
-            onGoToWorkouts={() => setActiveTab('workouts')}
-            onOpenStravaNotice={() => setActiveTab('workouts')}
+            onGoToWorkouts={() => {
+              setWorkoutEntryMode('none');
+              setActiveTab('workouts');
+            }}
+            onOpenStravaNotice={() => {
+              setWorkoutEntryMode('import');
+              setActiveTab('workouts');
+            }}
           />
         ))}
 
@@ -309,21 +326,108 @@ export function DashboardClient({
       )}
 
       {activeTab === 'workouts' && (
-        <div className="px-5 py-5 space-y-5">
-          {profile.personaId === 'advanced_runner' && (
-            <WearableHub
+        <div className="px-5 py-5 space-y-4">
+          {profile.personaId === 'advanced_runner' ? (
+            <div className="space-y-2.5">
+              <div className="space-y-0.5 px-0.5">
+                <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                  紀錄跑步訓練
+                </h2>
+                <p className="text-xs text-slate-600">
+                  以下兩種方式<strong>擇一紀錄即可</strong>，不需同時填寫：
+                </p>
+              </div>
+
+              {/* 選項 1：單行文字選項 — 穿戴裝置匯入 */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWorkoutEntryMode((prev) =>
+                      prev === 'import' ? 'none' : 'import'
+                    )
+                  }
+                  className={`w-full flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-[0.99] ${
+                    workoutEntryMode === 'import'
+                      ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950'
+                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-900'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-bold truncate">
+                    <Watch className="w-5 h-5 text-orange-500 shrink-0" />
+                    <span className="truncate">
+                      穿戴裝置匯入（Garmin / COROS）
+                    </span>
+                  </span>
+                  {workoutEntryMode === 'import' ? (
+                    <ChevronDown className="w-5 h-5 text-indigo-600 shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                  )}
+                </button>
+
+                {workoutEntryMode === 'import' && (
+                  <WearableHub
+                    profile={profile}
+                    isGuest={isGuest}
+                    onWorkoutsImported={handleWearableImported}
+                  />
+                )}
+              </div>
+
+              {/* 選項 2：單行文字選項 — 手動新增跑步訓練紀錄 */}
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWorkoutEntryMode((prev) =>
+                      prev === 'manual' ? 'none' : 'manual'
+                    )
+                  }
+                  className={`w-full flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-[0.99] ${
+                    workoutEntryMode === 'manual'
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-900'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-bold truncate">
+                    <Edit3
+                      className={`w-5 h-5 shrink-0 ${
+                        workoutEntryMode === 'manual'
+                          ? 'text-emerald-400'
+                          : 'text-emerald-600'
+                      }`}
+                    />
+                    <span className="truncate">手動新增跑步訓練紀錄</span>
+                  </span>
+                  {workoutEntryMode === 'manual' ? (
+                    <ChevronDown className="w-5 h-5 text-white shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                  )}
+                </button>
+
+                {workoutEntryMode === 'manual' && (
+                  <WorkoutLogForm
+                    key={profile.personaId}
+                    profile={profile}
+                    isGuest={isGuest}
+                    recentWorkouts={workouts}
+                    onWorkoutAdded={handleWorkoutAdded}
+                  />
+                )}
+              </div>
+            </div>
+          ) : (
+            <WorkoutLogForm
+              key={profile.personaId}
               profile={profile}
               isGuest={isGuest}
-              onWorkoutsImported={handleWearableImported}
+              recentWorkouts={workouts}
+              onWorkoutAdded={handleWorkoutAdded}
             />
           )}
-          <WorkoutLogForm
-            key={profile.personaId}
-            profile={profile}
-            isGuest={isGuest}
-            recentWorkouts={workouts}
-            onWorkoutAdded={handleWorkoutAdded}
-          />
+
           <WorkoutHistoryList
             personaId={profile.personaId}
             workouts={workouts}

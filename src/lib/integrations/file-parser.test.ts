@@ -20,6 +20,22 @@ const SAMPLE_GARMIN_TCX = `<?xml version="1.0" encoding="UTF-8"?>
         <DistanceMeters>5000</DistanceMeters>
         <AverageHeartRateBpm><Value>156</Value></AverageHeartRateBpm>
       </Lap>
+      <Creator><Name>Garmin Forerunner 265</Name></Creator>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>`;
+
+const SAMPLE_COROS_TCX = `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+  <Activities>
+    <Activity Sport="Running">
+      <Id>2026-12-02T22:00:00Z</Id>
+      <Lap StartTime="2026-12-02T22:00:00Z">
+        <TotalTimeSeconds>2400</TotalTimeSeconds>
+        <DistanceMeters>8000</DistanceMeters>
+        <AverageHeartRateBpm><Value>155</Value></AverageHeartRateBpm>
+      </Lap>
+      <Creator><Name>COROS PACE 3</Name></Creator>
     </Activity>
   </Activities>
 </TrainingCenterDatabase>`;
@@ -70,4 +86,12 @@ test('UTC 時間轉台灣本地日期：早上 06:00 (前一日 22:00Z) 正確�
     'Asia/Taipei'
   );
   assert.equal(taipeiDate, '2026-12-03');
+});
+
+test('COROS TCX 解析：即使帶有 garmin.com XML Schema 命名空間仍正確辨識為 COROS', () => {
+  const result = parseWearableActivityFile('activity_12345.tcx', SAMPLE_COROS_TCX);
+  assert.equal(result.source, 'coros');
+  assert.ok(result.notes.includes('COROS TCX'));
+  assert.equal(result.distanceKm, 8);
+  assert.equal(result.durationMinutes, 40);
 });

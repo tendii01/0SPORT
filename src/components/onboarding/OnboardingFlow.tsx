@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Loader2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -46,6 +47,7 @@ export function OnboardingFlow({
     initialProfile.onboardingAnswers ?? {}
   );
   const [saving, setSaving] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const persona = useMemo(
@@ -697,11 +699,15 @@ export function OnboardingFlow({
         {stepIndex === 0 && initialProfile.onboardingCompleted && (
           <button
             type="button"
-            onClick={() => router.push('/dashboard')}
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.99] transition px-4 py-3.5 text-sm font-semibold text-slate-700"
+            onClick={() => {
+              setCancelling(true);
+              router.push('/dashboard');
+            }}
+            disabled={saving || cancelling}
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.99] disabled:opacity-70 transition px-4 py-3.5 text-sm font-semibold text-slate-700"
           >
-            <span>取消返回</span>
+            {cancelling && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>{cancelling ? '返回中...' : '取消返回'}</span>
           </button>
         )}
 

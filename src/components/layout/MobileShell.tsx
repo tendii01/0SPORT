@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Activity,
   BarChart3,
   ClipboardCheck,
   Home,
+  Loader2,
   LogOut,
   SlidersHorizontal,
   User,
@@ -41,8 +42,35 @@ export function MobileShell({
   cancelHref,
 }: MobileShellProps) {
   const router = useRouter();
+  const [pendingAction, setPendingAction] = useState<
+    'settings' | 'cancel' | 'logout' | null
+  >(null);
+
+  // 預載常用切換頁面，降低點擊後的等待停頓感
+  useEffect(() => {
+    if (showHeaderActions) {
+      router.prefetch('/onboarding?edit=1');
+    }
+    if (cancelHref) {
+      router.prefetch(cancelHref);
+    }
+  }, [router, showHeaderActions, cancelHref]);
+
+  const handleOpenSettings = () => {
+    if (pendingAction) return;
+    setPendingAction('settings');
+    router.push('/onboarding?edit=1');
+  };
+
+  const handleCancel = () => {
+    if (pendingAction || !cancelHref) return;
+    setPendingAction('cancel');
+    router.push(cancelHref);
+  };
 
   const handleLogout = async () => {
+    if (pendingAction) return;
+    setPendingAction('logout');
     clearClientGuestSession();
     if (!isGuest && isSupabaseConfigured()) {
       try {
@@ -83,31 +111,46 @@ export function MobileShell({
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => router.push('/onboarding?edit=1')}
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 active:scale-95 transition px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                  onClick={handleOpenSettings}
+                  disabled={pendingAction !== null}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 active:scale-95 disabled:opacity-70 transition px-3 py-1.5 text-xs font-medium text-slate-700"
                   title="修改建檔設定或切換族群"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>設定</span>
+                  {pendingAction === 'settings' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" />
+                  ) : (
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                  )}
+                  <span>{pendingAction === 'settings' ? '開啟中' : '設定'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center justify-center rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition p-2 text-slate-600"
+                  disabled={pendingAction !== null}
+                  className="inline-flex items-center justify-center rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 active:scale-95 disabled:opacity-70 transition p-2 text-slate-600"
                   title="登出"
                   aria-label="登出"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  {pendingAction === 'logout' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <LogOut className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             ) : cancelHref ? (
               <button
                 type="button"
-                onClick={() => router.push(cancelHref)}
-                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 active:scale-95 transition px-3 py-1.5 text-xs font-semibold text-slate-700 shrink-0"
+                onClick={handleCancel}
+                disabled={pendingAction !== null}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 active:scale-95 disabled:opacity-70 transition px-3 py-1.5 text-xs font-semibold text-slate-700 shrink-0"
               >
-                <X className="w-4 h-4" />
-                <span>取消</span>
+                {pendingAction === 'cancel' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <X className="w-4 h-4" />
+                )}
+                <span>{pendingAction === 'cancel' ? '返回中' : '取消'}</span>
               </button>
             ) : null}
           </header>

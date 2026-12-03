@@ -64,14 +64,42 @@ function detectSourcePlatform(
   xml: string,
   filename: string
 ): WearableProviderId | 'file_import' {
-  const lower = `${filename} ${xml.slice(0, 1200)}`.toLowerCase();
-  if (lower.includes('garmin') || lower.includes('forerunner') || lower.includes('fenix')) {
-    return 'garmin';
-  }
-  if (lower.includes('coros') || lower.includes('pace 3') || lower.includes('apex')) {
+  // 1. 移除 TCX/GPX 標準 XML Schema 網址（所有 TCX 檔包含 COROS 皆帶有 www.garmin.com/xmlschemas，不可誤判）
+  const cleanedXml = xml
+    .replace(/https?:\/\/www\.garmin\.com\/xmlschemas[^\s"'<>]*/gi, '')
+    .replace(/xmlns(?::[a-z0-9_]+)?="[^"]*"/gi, '')
+    .replace(/xsi:schemaLocation="[^"]*"/gi, '');
+
+  // 2. 優先從 <Creator>、<Author>、<metadata> 與檔案開頭/結尾擷取品牌（COROS 常將 <Author>/<Creator> 放在檔尾）
+  const creatorMatches = [
+    ...cleanedXml.matchAll(/<(?:Creator|Author)\b[^>]*>[\s\S]*?<\/(?:Creator|Author)>/gi),
+  ]
+    .map((m) => m[0])
+    .join(' ');
+
+  const sample = `${filename} ${creatorMatches} ${cleanedXml.slice(0, 1500)} ${cleanedXml.slice(-2000)}`.toLowerCase();
+
+  if (
+    sample.includes('coros') ||
+    sample.includes('pace 2') ||
+    sample.includes('pace 3') ||
+    sample.includes('pace pro') ||
+    sample.includes('apex') ||
+    sample.includes('vertix')
+  ) {
     return 'coros';
   }
-  if (lower.includes('strava')) {
+  if (
+    sample.includes('garmin') ||
+    sample.includes('forerunner') ||
+    sample.includes('fenix') ||
+    sample.includes('epix') ||
+    sample.includes('instinct') ||
+    sample.includes('venu')
+  ) {
+    return 'garmin';
+  }
+  if (sample.includes('strava')) {
     return 'strava';
   }
   return 'file_import';
