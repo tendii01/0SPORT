@@ -249,6 +249,11 @@ export function parseWearableActivityFile(
   }
 
   const lowerName = filename.toLowerCase();
+  if (lowerName.endsWith('.fit') || lowerName.endsWith('.zip')) {
+    throw new Error(
+      '偵測到 .fit / .zip 壓縮檔，請於 Garmin Connect 或 COROS 匯出時選擇「TCX」或「GPX」格式檔案'
+    );
+  }
   if (lowerName.endsWith('.tcx') || trimmed.includes('<TrainingCenterDatabase')) {
     return parseTcx(trimmed, filename);
   }
@@ -256,5 +261,5 @@ export function parseWearableActivityFile(
     return parseGpx(trimmed, filename);
   }
 
-  throw new Error('目前僅支援 Garmin / COROS / Strava 匯出的 .tcx 或 .gpx 檔案');
+  throw new Error('目前僅支援 Garmin / COROS 匯出的 .tcx 或 .gpx 檔案');
 }

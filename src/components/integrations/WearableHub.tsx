@@ -278,32 +278,30 @@ export function WearableHub({
           從 Garmin Connect 或 COROS Training Hub 匯出 <code>.tcx</code>（含完整心率與圈數）或 <code>.gpx</code> 檔案，系統自動解析距離、配速與平均心率並寫入紀錄。
         </p>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".tcx,.gpx,application/xml,text/xml"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={importingFile}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] transition py-2.5 text-xs font-bold text-white"
+        <label
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] transition py-3 text-xs font-bold text-white cursor-pointer ${
+            importingFile ? 'opacity-60 pointer-events-none' : ''
+          }`}
         >
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileChange}
+            disabled={importingFile}
+            className="sr-only"
+          />
           {importingFile ? (
             <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
               <span>正在解析活動檔案...</span>
             </>
           ) : (
             <>
-              <FileUp className="w-3.5 h-3.5" />
+              <FileUp className="w-4 h-4" />
               <span>選擇 Garmin / COROS 的 .tcx 或 .gpx 檔案</span>
             </>
           )}
-        </button>
+        </label>
       </div>
 
       {/* Platform Status Reference Cards */}
