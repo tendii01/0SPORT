@@ -1,0 +1,145 @@
+'use client';
+
+import React from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Activity,
+  BarChart3,
+  ClipboardCheck,
+  Home,
+  LogOut,
+  SlidersHorizontal,
+  User,
+} from 'lucide-react';
+import { clearClientGuestSession } from '@/lib/mock-auth';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+
+export type NavTabId = 'dashboard' | 'checkin' | 'workouts' | 'trends' | 'profile';
+
+interface MobileShellProps {
+  children: React.ReactNode;
+  showNav?: boolean;
+  activeTab?: NavTabId;
+  onTabSelect?: (tab: NavTabId) => void;
+  headerTitle?: string;
+  headerSubtitle?: string;
+  isGuest?: boolean;
+  showHeaderActions?: boolean;
+}
+
+export function MobileShell({
+  children,
+  showNav = false,
+  activeTab = 'dashboard',
+  onTabSelect,
+  headerTitle,
+  headerSubtitle,
+  isGuest = false,
+  showHeaderActions = false,
+}: MobileShellProps) {
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    clearClientGuestSession();
+    if (!isGuest && isSupabaseConfigured()) {
+      try {
+        const supabase = createClient();
+        await supabase.auth.signOut();
+      } catch {
+        // Fallback redirect even if signOut fails
+      }
+    }
+    router.push('/login');
+    router.refresh();
+  };
+
+  return (
+    <div className="min-h-dvh w-full bg-slate-100 sm:py-6 sm:px-4 flex justify-center">
+      <div className="relative flex flex-col w-full max-w-md min-h-dvh sm:min-h-[calc(100dvh-3rem)] bg-white sm:rounded-[30px] sm:shadow-xl sm:shadow-slate-200/70 sm:border sm:border-slate-200/80 overflow-hidden">
+        {headerTitle && (
+          <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-white/90 backdrop-blur-md border-b border-slate-100 px-5 py-3.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-bold tracking-tight text-slate-900 truncate">
+                  {headerTitle}
+                </h1>
+                {isGuest && (
+                  <span className="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                    訪客模式
+                  </span>
+                )}
+              </div>
+              {headerSubtitle && (
+                <p className="text-xs text-slate-500 truncate mt-0.5">
+                  {headerSubtitle}
+                </p>
+              )}
+            </div>
+
+            {showHeaderActions && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => router.push('/onboarding?edit=1')}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 active:scale-95 transition px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                  title="修改建檔設定或切換族群"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>設定</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center justify-center rounded-full bg-slate-100 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition p-2 text-slate-600"
+                  title="登出"
+                  aria-label="登出"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </header>
+        )}
+
+        <main className={`flex-1 flex flex-col ${showNav ? 'pb-20' : ''}`}>
+          {children}
+        </main>
+
+        {showNav && (
+          <nav
+            aria-label="主導覽列"
+            className="sticky bottom-0 z-20 grid grid-cols-5 bg-white/95 backdrop-blur-md border-t border-slate-100 px-1.5 py-2"
+          >
+            {[
+              { id: 'dashboard' as const, label: '今日', icon: Home },
+              { id: 'checkin' as const, label: '體感', icon: ClipboardCheck },
+              { id: 'workouts' as const, label: '紀錄', icon: Activity },
+              { id: 'trends' as const, label: '趨勢', icon: BarChart3 },
+              { id: 'profile' as const, label: '檔案', icon: User },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onTabSelect?.(item.id)}
+                  className={`flex flex-col items-center justify-center gap-1 py-1 rounded-xl transition ${
+                    active
+                      ? 'text-slate-900 font-semibold'
+                      : 'text-slate-400 hover:text-slate-600'
+                  }`}
+                >
+                  <Icon
+                    className={`w-5 h-5 ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
+                  />
+                  <span className="text-[11px]">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </div>
+    </div>
+  );
+}

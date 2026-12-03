@@ -1,0 +1,599 @@
+import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
+import { buildSystemInstruction, buildUserPrompt } from '@/lib/ai/prompts';
+import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
+import {
+  INTENSITY_RANK,
+  extractHighestPain,
+  getIntensityLabel,
+} from '@/lib/rules-engine/red-lines';
+import type {
+  AiCoachReview,
+  DailyCheckin,
+  SevenDayPlanItem,
+  UserProfile,
+  WorkoutIntensity,
+  WorkoutLog,
+} from '@/types';
+
+const GEMINI_MODEL = 'gemini-2.5-flash';
+
+const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+
+const RUNNING_INTENSITIES: WorkoutIntensity[] = [
+  'rest',
+  'run_walk',
+  'easy',
+  'steady',
+  'tempo',
+  'interval',
+  'long_run',
+];
+
+const YOGA_INTENSITIES: WorkoutIntensity[] = [
+  'rest',
+  'yoga_restorative',
+  'yoga_hatha',
+  'yoga_flow',
+];
+
+export function buildNext7DaysDates(referenceDate: Date = new Date()) {
+  const result: { dayOffset: number; dayLabel: string; date: string }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() + i
+    );
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const wd = WEEKDAY_ZH[d.getDay()];
+    const prefix = i === 0 ? '今天' : i === 1 ? '明天' : `${m}/${day}`;
+    result.push({
+      dayOffset: i,
+      dayLabel: `${prefix} (${wd})`,
+      date: `${y}-${m}-${day}`,
+    });
+  }
+  return result;
+}
+
+export function isGeminiConfigured(): boolean {
+  const key = process.env.GEMINI_API_KEY;
+  return Boolean(key && key.trim().length > 10 && !key.includes('your-gemini-api-key'));
+}
+
+/**
+ * TypeScript 安全後驗證夾鉗（雙層 AI 防線）
+ * 即使生成式 AI 偶發幻覺，此函式保證 7 天課表絕不違反任何族群安全紅線。
+ */
+function clampSevenDayPlan(
+  items: SevenDayPlanItem[],
+  profile: UserProfile,
+  decision: ExtendedDailyDecision,
+  dates: { dayOffset: number; dayLabel: string; date: string }[]
+): SevenDayPlanItem[] {
+  const persona = getPersonaConfig(profile.personaId);
+  const isYoga = profile.personaId === 'yoga_mindful';
+  const runnerStage = String(
+    profile.onboardingAnswers.runner_stage ?? 'pure_beginner'
+  );
+  const isPureBeginnerLocked =
+    profile.personaId === 'beginner_returner' &&
+    runnerStage === 'pure_beginner' &&
+    decision.currentWeek <=
+      (persona.safetyRedLines.pureBeginnerRunWalkOnlyWeeks ?? 2);
+  const isReturnerLocked =
+    profile.personaId === 'beginner_returner' &&
+    runnerStage === 'returner' &&
+    decision.currentWeek <=
+      (persona.safetyRedLines.returnerNoIntervalsWeeks ?? 4);
+
+  const allowedSet = isYoga ? YOGA_INTENSITIES : RUNNING_INTENSITIES;
+
+  return dates.map((d, idx) => {
+    const raw = items[idx];
+    let intensity: WorkoutIntensity =
+      raw && allowedSet.includes(raw.intensity)
+        ? raw.intensity
+        : isYoga
+        ? idx === 0
+          ? decision.recommendedIntensity
+          : 'rest'
+        : idx === 0
+        ? decision.recommendedIntensity
+        : 'rest';
+
+    let title = raw?.title?.trim() || getIntensityLabel(intensity, persona.ui.hideTechnicalJargon);
+    let durationMinutes =
+      typeof raw?.durationMinutes === 'number' && raw.durationMinutes >= 0
+        ? Math.min(180, Math.round(raw.durationMinutes))
+        : intensity === 'rest'
+        ? 0
+        : decision.recommendedDurationMinutes || 30;
+    let focus = raw?.focus?.trim() || '傾聽身體回饋，維持穩定節奏';
+    let isAdjustedByRedLine = Boolean(raw?.isAdjustedByRedLine);
+
+    // Day 0 & Day 1 強制遵守第一層規則引擎上限
+    if (
+      (idx === 0 || (idx === 1 && decision.wasDowngraded)) &&
+      INTENSITY_RANK[intensity] > INTENSITY_RANK[decision.recommendedIntensity]
+    ) {
+      intensity = decision.recommendedIntensity;
+      title = getIntensityLabel(intensity, persona.ui.hideTechnicalJargon);
+      durationMinutes = decision.recommendedDurationMinutes;
+      focus = '依安全紅線自動降階，優先保護關節與修復';
+      isAdjustedByRedLine = true;
+    }
+
+    // 純新手前 2 週全週鎖定 <= run_walk
+    if (isPureBeginnerLocked && INTENSITY_RANK[intensity] > INTENSITY_RANK.run_walk) {
+      intensity = 'run_walk';
+      title = '安全跑走交替';
+      durationMinutes = Math.min(durationMinutes || 25, 30);
+      isAdjustedByRedLine = true;
+    }
+
+    // 回鍋族前 4 週全週封鎖間歇與節奏
+    if (
+      isReturnerLocked &&
+      (intensity === 'interval' || intensity === 'tempo')
+    ) {
+      intensity = 'easy';
+      title = '無壓輕鬆慢跑';
+      isAdjustedByRedLine = true;
+    }
+
+    // 瑜珈族手腕／下背達紅線時，前 3 天封鎖流瑜珈
+    if (
+      isYoga &&
+      decision.maxPainScore >= 4 &&
+      idx <= 2 &&
+      intensity === 'yoga_flow'
+    ) {
+      intensity = 'yoga_restorative';
+      title = '修復／陰瑜珈（無撐體）';
+      durationMinutes = Math.min(durationMinutes || 35, 35);
+      focus = '避開手腕與下背負重，專注呼吸與溫和開展';
+      isAdjustedByRedLine = true;
+    }
+
+    return {
+      dayOffset: d.dayOffset,
+      dayLabel: d.dayLabel,
+      date: d.date,
+      intensity,
+      title,
+      durationMinutes: intensity === 'rest' && !isYoga ? 0 : durationMinutes,
+      focus,
+      isAdjustedByRedLine,
+    };
+  });
+}
+
+function buildFallbackSevenDayPlan(
+  profile: UserProfile,
+  decision: ExtendedDailyDecision,
+  dates: { dayOffset: number; dayLabel: string; date: string }[]
+): SevenDayPlanItem[] {
+  const comfortDuration = Number(
+    profile.onboardingAnswers.comfort_duration ??
+      (profile.personaId === 'yoga_mindful' ? 60 : 25)
+  );
+  const weeklyDays = Number(profile.onboardingAnswers.weekly_days ?? 2);
+
+  if (profile.personaId === 'yoga_mindful') {
+    const preferred = (String(
+      profile.onboardingAnswers.preferred_yoga_style ?? 'yoga_hatha'
+    ) || 'yoga_hatha') as WorkoutIntensity;
+
+    // 依使用者每週練習天數安排主練習日，其餘安排 10–15 分鐘居家呼吸伸展或休息
+    const practiceOffsets =
+      weeklyDays <= 1
+        ? [2]
+        : weeklyDays === 2
+        ? [1, 4]
+        : weeklyDays === 3
+        ? [0, 3, 5]
+        : [0, 2, 4, 6];
+
+    return dates.map((d, idx) => {
+      if (idx === 0) {
+        const isRest = decision.recommendedIntensity === 'rest';
+        return {
+          dayOffset: idx,
+          dayLabel: d.dayLabel,
+          date: d.date,
+          intensity: decision.recommendedIntensity,
+          title: isRest
+            ? '靜坐呼吸放鬆'
+            : getIntensityLabel(decision.recommendedIntensity, true),
+          durationMinutes: isRest ? 15 : decision.recommendedDurationMinutes,
+          focus: decision.wasDowngraded
+            ? '避開緊繃關節負重，以修復與舒緩為主'
+            : '觀察身體當下感受，順著呼吸延展',
+          isAdjustedByRedLine: decision.wasDowngraded,
+        };
+      }
+
+      const isMainPractice = practiceOffsets.includes(idx);
+      if (isMainPractice) {
+        const useRestorative = decision.maxPainScore >= 4 && idx <= 2;
+        const intensity: WorkoutIntensity = useRestorative
+          ? 'yoga_restorative'
+          : preferred;
+        return {
+          dayOffset: idx,
+          dayLabel: d.dayLabel,
+          date: d.date,
+          intensity,
+          title: getIntensityLabel(intensity, true),
+          durationMinutes: useRestorative ? 35 : comfortDuration,
+          focus: useRestorative
+            ? '關節緩衝期：以輔助磚與仰臥伸展替代撐體'
+            : '主練習日：穩定核心呼吸、不聳肩不勉強壓關節',
+          isAdjustedByRedLine: useRestorative,
+        };
+      }
+
+      const isGentleStretch = idx === 2 || idx === 5;
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: isGentleStretch ? 'yoga_restorative' : 'rest',
+        title: isGentleStretch ? '睡前 15 分肩頸下背伸展' : '完全休息日',
+        durationMinutes: isGentleStretch ? 15 : 0,
+        focus: isGentleStretch
+          ? '釋放整天久坐緊繃，幫助夜間深層睡眠'
+          : '讓肌筋膜自然修復，多補充水分',
+        isAdjustedByRedLine: false,
+      };
+    });
+  }
+
+  if (profile.personaId === 'beginner_returner') {
+    const stage = String(
+      profile.onboardingAnswers.runner_stage ?? 'pure_beginner'
+    );
+    const isPureBeginner = stage === 'pure_beginner';
+    const baseIntensity: WorkoutIntensity = isPureBeginner
+      ? 'run_walk'
+      : 'easy';
+    const runOffsets =
+      weeklyDays <= 2 ? [1, 4] : weeklyDays === 3 ? [0, 2, 5] : [0, 2, 4, 6];
+
+    return dates.map((d, idx) => {
+      if (idx === 0) {
+        return {
+          dayOffset: idx,
+          dayLabel: d.dayLabel,
+          date: d.date,
+          intensity: decision.recommendedIntensity,
+          title: getIntensityLabel(decision.recommendedIntensity, true),
+          durationMinutes: decision.recommendedDurationMinutes,
+          focus: decision.wasDowngraded
+            ? '依今日狀態啟動安全保護，不勉強撐完'
+            : '維持能輕鬆聊天的節奏，平安打卡完成',
+          isAdjustedByRedLine: decision.wasDowngraded,
+        };
+      }
+
+      if (runOffsets.includes(idx)) {
+        const clampedByPain = decision.maxPainScore >= 4 && idx === 1;
+        const intensity: WorkoutIntensity = clampedByPain
+          ? 'rest'
+          : baseIntensity;
+        return {
+          dayOffset: idx,
+          dayLabel: d.dayLabel,
+          date: d.date,
+          intensity,
+          title: getIntensityLabel(intensity, true),
+          durationMinutes: clampedByPain ? 0 : comfortDuration,
+          focus: clampedByPain
+            ? '前一日局部痠痛達紅線，順延為休養日'
+            : isPureBeginner
+            ? '跑 1 分走 2 分交替，建立膝蓋與腳踝耐受'
+            : '穩定輕鬆慢跑，嚴禁加速衝刺',
+          isAdjustedByRedLine: clampedByPain,
+        };
+      }
+
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: 'rest',
+        title: '輕鬆休跑・快走或伸展',
+        durationMinutes: 0,
+        focus: '跑一天休一天，讓關節與肌腱完整修復',
+        isAdjustedByRedLine: false,
+      };
+    });
+  }
+
+  // Advanced Runner 7-day adaptive template
+  const template: {
+    intensity: WorkoutIntensity;
+    title: string;
+    durationMinutes: number;
+    focus: string;
+  }[] = [
+    {
+      intensity: decision.recommendedIntensity,
+      title: getIntensityLabel(decision.recommendedIntensity, false),
+      durationMinutes: decision.recommendedDurationMinutes,
+      focus: decision.wasDowngraded
+        ? '已由安全紅線強制降階，嚴禁追加強度'
+        : '依今日雙層檢核執行，維持穩定節奏',
+    },
+    {
+      intensity: decision.wasDowngraded ? 'easy' : 'steady',
+      title: decision.wasDowngraded ? '降階緩衝輕鬆跑' : '有氧輕鬆恢復跑',
+      durationMinutes: decision.wasDowngraded ? 30 : 40,
+      focus: decision.wasDowngraded
+        ? '觀察昨日痠痛部位是否降至 ≤ 2 分再評估恢復強度'
+        : '低心率有氧堆量，控管於週跑量 +10% 紅線內',
+    },
+    {
+      intensity: 'rest',
+      title: '完全休跑／滾筒放鬆',
+      durationMinutes: 0,
+      focus: '針對重點盯防肌群伸展與補眠',
+    },
+    {
+      intensity: decision.maxPainScore >= 4 ? 'easy' : 'tempo',
+      title: decision.maxPainScore >= 4 ? '保守有氧輕鬆跑' : '節奏跑（閾值控制）',
+      durationMinutes: 45,
+      focus:
+        decision.maxPainScore >= 4
+          ? '本週曾觸發傷痛紅線，暫緩質量課表'
+          : '僅在當日體感全部位 ≤ 2 分時執行',
+    },
+    {
+      intensity: 'easy',
+      title: '輕鬆恢復跑',
+      durationMinutes: 35,
+      focus: '高步頻小步幅，促進下肢循環',
+    },
+    {
+      intensity: decision.statusLevel === 'red' ? 'easy' : 'long_run',
+      title: decision.statusLevel === 'red' ? '降量輕鬆長跑' : '週末長距離有氧',
+      durationMinutes: decision.statusLevel === 'red' ? 45 : 75,
+      focus: '嚴格守住 +10% 週跑量上限，不貪多里程',
+    },
+    {
+      intensity: 'rest',
+      title: '週日完全恢復日',
+      durationMinutes: 0,
+      focus: '檢視本週總里程與關節回饋',
+    },
+  ];
+
+  return dates.map((d, idx) => ({
+    dayOffset: idx,
+    dayLabel: d.dayLabel,
+    date: d.date,
+    ...template[idx],
+    isAdjustedByRedLine:
+      (idx === 0 && decision.wasDowngraded) ||
+      (idx === 1 && decision.wasDowngraded) ||
+      (idx === 3 && decision.maxPainScore >= 4),
+  }));
+}
+
+export function buildFallbackAiReview(
+  profile: UserProfile,
+  todayCheckin: DailyCheckin | null,
+  recentWorkouts: WorkoutLog[],
+  decision: ExtendedDailyDecision,
+  referenceDate: Date = new Date()
+): AiCoachReview {
+  const dates = buildNext7DaysDates(referenceDate);
+  const { alertParts } = extractHighestPain(todayCheckin?.painMap);
+  const topSorePart = alertParts[0];
+  const isYoga = profile.personaId === 'yoga_mindful';
+  const isBeginner = profile.personaId === 'beginner_returner';
+
+  let coachHeadline = decision.headline;
+  let dailyReview = '';
+  let injuryPreventionTip = '';
+  const tomorrowAdjustment = decision.subtext;
+
+  if (isYoga) {
+    if (decision.wasDowngraded && topSorePart) {
+      const partName = getBodyPartLabel(topSorePart.part);
+      coachHeadline = `${partName}需要喘息，今天改走溫和修復`;
+      dailyReview = `你今天回報${partName}不適達 ${topSorePart.score}/5 分${
+        todayCheckin && todayCheckin.lifeStress >= 4 ? '，加上近期生活壓力偏高' : ''
+      }。瑜珈的核心是傾聽身體而不是硬撐體式，系統已幫你避開高負重撐體，把焦點拉回舒緩與呼吸。`;
+      injuryPreventionTip =
+        topSorePart.part === 'wrist'
+          ? '手腕照護：近期避開下犬式與平板撐，可改用「前臂海豚式」或墊毛巾／瑜珈磚減少手腕背屈壓力。'
+          : topSorePart.part === 'lower_back'
+          ? '下背照護：避開深度後彎與直腿前彎，前彎時務必微彎膝蓋，並可用嬰兒式搭配腹式呼吸放鬆腰椎。'
+          : `照護提醒：${partName}緊繃時切忌用力拉到刺痛，停留於「微痠但不屏氣」的 6 成伸展幅度即可。`;
+    } else {
+      coachHeadline = '順應生活步調，溫柔維持每週練習節奏';
+      dailyReview = todayCheckin
+        ? `今天整體身體回饋平穩（睡眠 ${todayCheckin.sleepQuality}/5、壓力 ${todayCheckin.lifeStress}/5），本週已完成 ${decision.weeklySessionCount} 次練習。照著自己的呼吸節奏，穩定感受身體開展就很棒。`
+        : `目前本週已完成 ${decision.weeklySessionCount} 次練習。練習前花 10 秒記錄手腕、下背與睡眠狀態，能幫助系統更精準避開代償疲勞。`;
+      injuryPreventionTip =
+        '防代償提醒：所有體式都以「肩膀遠離耳朵、呼吸順暢不憋氣」為基準，感覺緊繃就使用瑜珈磚或輔具協助。';
+    }
+  } else if (isBeginner) {
+    if (decision.wasDowngraded) {
+      coachHeadline = '先保護關節，平安休息也是進步';
+      dailyReview = `系統偵測到安全紅線提醒（${
+        decision.triggeredRedLines[0]?.title ?? '身體疲勞保護'
+      }）。剛建立跑步習慣時，避開受傷比多跑一天重要十倍，今天安心調整節奏就好。`;
+      injuryPreventionTip = topSorePart
+        ? `針對「${getBodyPartLabel(topSorePart.part)}」：今日以輕柔伸展與溫敷舒緩為主，待日常走路完全無不適再恢復跑走交替。`
+        : '防受傷原則：跑步時維持小步幅、輕落地，隨時允許自己切回快走，不要跟呼吸硬拚。';
+    } else {
+      coachHeadline = `第 ${decision.currentWeek} 週穩健前進，完成就是滿分`;
+      dailyReview = `你目前處於安全建立期，本週已完成 ${decision.weeklySessionCount} 次運動，最近 ${recentWorkouts.length} 筆紀錄都幫系統更懂你的節奏。維持輕鬆、不勉強的步調就能無痛進步。`;
+      injuryPreventionTip =
+        '暖身與收操：出門前先快走 5 分鐘喚醒膝蓋與小腿，結束後伸展小腿後側與大腿前側各 30 秒，大幅降低隔天鐵腿感。';
+    }
+  } else {
+    // Advanced runner
+    if (decision.hrvOverriddenByPain && topSorePart) {
+      const partName = getBodyPartLabel(topSorePart.part);
+      coachHeadline = `紅線攔截：${partName}警訊已覆蓋手錶高 HRV`;
+      dailyReview = `雖然手錶清晨 HRV 達 ${todayCheckin?.watchHrvMs} ms 顯示心肺恢復良好，但你的${partName}痠痛達 ${topSorePart.score}/5 分。這正是純看手錶最容易帶傷爆掉的盲區，系統已強制攔截明日強度課表。`;
+      injuryPreventionTip = `針對${partName}：未來 48 小時嚴禁速度與爬坡刺激，改採低衝擊循環恢復並觀察隔日晨起壓痛是否降回 ≤ 2 分。`;
+    } else if (decision.wasDowngraded) {
+      coachHeadline = '觸發訓練紅線，明日自動降階控管負荷';
+      dailyReview = `本週已累積 ${decision.weeklyDistanceKm} km（+10% 上限 ${decision.maxSafeWeeklyKm} km），結合今日體感與生活壓力狀態，系統判定不宜執行高強度刺激，已預先幫你踩煞車。`;
+      injuryPreventionTip =
+        '負荷控管提醒：生活高壓與缺眠同樣消耗神經修復資源，降階輕鬆跑能保留有氧適應同時大幅降低傷病機率。';
+    } else {
+      coachHeadline = '心肺與局部體感同步綠燈，穩守 10% 安全帶';
+      dailyReview = `目前本週累積 ${decision.weeklyDistanceKm} km，仍在 +10% 安全上限（${decision.maxSafeWeeklyKm} km）內，且未觸發局部傷痛紅線。可依規劃執行訓練，同時持續透過 10 秒體感追蹤敏感部位。`;
+      injuryPreventionTip =
+        '品質維持建議：課表前 10 分鐘動態暖身並檢視重點盯防部位，若熱身後不適分數不降反升，務必當場轉為輕鬆跑。';
+    }
+  }
+
+  const rawPlan = buildFallbackSevenDayPlan(profile, decision, dates);
+  const safePlan = clampSevenDayPlan(rawPlan, profile, decision, dates);
+
+  return {
+    source: 'rule_engine_fallback',
+    modelName: 'deterministic-coach-v1',
+    generatedAt: new Date().toISOString(),
+    coachHeadline,
+    dailyReview,
+    injuryPreventionTip,
+    tomorrowAdjustment,
+    sevenDayPlan: safePlan,
+  };
+}
+
+export async function generateAiCoachReview(params: {
+  profile: UserProfile;
+  todayCheckin: DailyCheckin | null;
+  recentWorkouts: WorkoutLog[];
+  decision: ExtendedDailyDecision;
+  referenceDate?: Date;
+}): Promise<AiCoachReview> {
+  const { profile, todayCheckin, recentWorkouts, decision } = params;
+  const referenceDate = params.referenceDate ?? new Date();
+  const datesNext7Days = buildNext7DaysDates(referenceDate);
+
+  if (!isGeminiConfigured()) {
+    return buildFallbackAiReview(
+      profile,
+      todayCheckin,
+      recentWorkouts,
+      decision,
+      referenceDate
+    );
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY!;
+  const systemInstruction = buildSystemInstruction(profile);
+  const userPrompt = buildUserPrompt({
+    profile,
+    todayCheckin,
+    recentWorkouts,
+    decision,
+    datesNext7Days,
+  });
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.4,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(20000),
+      }
+    );
+
+    if (!response.ok) {
+      return buildFallbackAiReview(
+        profile,
+        todayCheckin,
+        recentWorkouts,
+        decision,
+        referenceDate
+      );
+    }
+
+    const payload = (await response.json()) as {
+      candidates?: {
+        content?: { parts?: { text?: string }[] };
+      }[];
+    };
+
+    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      return buildFallbackAiReview(
+        profile,
+        todayCheckin,
+        recentWorkouts,
+        decision,
+        referenceDate
+      );
+    }
+
+    const parsed = JSON.parse(rawText) as Partial<AiCoachReview>;
+    const fallback = buildFallbackAiReview(
+      profile,
+      todayCheckin,
+      recentWorkouts,
+      decision,
+      referenceDate
+    );
+
+    const safePlan = clampSevenDayPlan(
+      Array.isArray(parsed.sevenDayPlan)
+        ? parsed.sevenDayPlan
+        : fallback.sevenDayPlan,
+      profile,
+      decision,
+      datesNext7Days
+    );
+
+    return {
+      source: 'gemini',
+      modelName: GEMINI_MODEL,
+      generatedAt: new Date().toISOString(),
+      coachHeadline: parsed.coachHeadline?.trim() || fallback.coachHeadline,
+      dailyReview: parsed.dailyReview?.trim() || fallback.dailyReview,
+      injuryPreventionTip:
+        parsed.injuryPreventionTip?.trim() || fallback.injuryPreventionTip,
+      tomorrowAdjustment:
+        parsed.tomorrowAdjustment?.trim() || fallback.tomorrowAdjustment,
+      sevenDayPlan: safePlan,
+    };
+  } catch {
+    return buildFallbackAiReview(
+      profile,
+      todayCheckin,
+      recentWorkouts,
+      decision,
+      referenceDate
+    );
+  }
+}

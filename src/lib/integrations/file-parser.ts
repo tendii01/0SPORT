@@ -1,0 +1,260 @@
+import { inferRunIntensity } from './providers.ts';
+import type { ParsedWearableActivity, WearableProviderId } from '../../types/index.ts';
+
+function toRad(deg: number): number {
+  return (deg * Math.PI) / 180;
+}
+
+function haversineDistanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function detectSourcePlatform(
+  xml: string,
+  filename: string
+): WearableProviderId | 'file_import' {
+  const lower = `${filename} ${xml.slice(0, 1200)}`.toLowerCase();
+  if (lower.includes('garmin') || lower.includes('forerunner') || lower.includes('fenix')) {
+    return 'garmin';
+  }
+  if (lower.includes('coros') || lower.includes('pace 3') || lower.includes('apex')) {
+    return 'coros';
+  }
+  if (lower.includes('strava')) {
+    return 'strava';
+  }
+  return 'file_import';
+}
+
+function parseTcx(xml: string, filename: string): ParsedWearableActivity {
+  const source = detectSourcePlatform(xml, filename);
+
+  // Extract start date from <Id> or <Lap StartTime="...">
+  const idMatch = xml.match(/<Id>\s*([0-9T:\-.Z+]+)\s*<\/Id>/i);
+  const lapStartMatch = xml.match(/<Lap[^>]*StartTime="([^"]+)"/i);
+  const rawDate = idMatch?.[1] || lapStartMatch?.[1] || new Date().toISOString();
+  const workoutDate = rawDate.slice(0, 10);
+
+  // Extract lap totals
+  const lapMatches = [...xml.matchAll(/<Lap\b[\s\S]*?<\/Lap>/gi)];
+  let totalTimeSec = 0;
+  let totalDistanceMeters = 0;
+  let weightedHrSum = 0;
+  let weightedHrTime = 0;
+
+  for (const match of lapMatches) {
+    const lapXml = match[0];
+    const timeMatch = lapXml.match(/<TotalTimeSeconds>\s*([0-9.]+)\s*<\/TotalTimeSeconds>/i);
+    const distMatch = lapXml.match(/<DistanceMeters>\s*([0-9.]+)\s*<\/DistanceMeters>/i);
+    const hrMatch = lapXml.match(
+      /<AverageHeartRateBpm>[\s\S]*?<Value>\s*([0-9.]+)\s*<\/Value>[\s\S]*?<\/AverageHeartRateBpm>/i
+    );
+
+    const lapTime = timeMatch ? Number(timeMatch[1]) : 0;
+    const lapDist = distMatch ? Number(distMatch[1]) : 0;
+    const lapHr = hrMatch ? Number(hrMatch[1]) : null;
+
+    if (!Number.isNaN(lapTime)) totalTimeSec += lapTime;
+    if (!Number.isNaN(lapDist)) totalDistanceMeters += lapDist;
+    if (lapHr !== null && !Number.isNaN(lapHr) && lapTime > 0) {
+      weightedHrSum += lapHr * lapTime;
+      weightedHrTime += lapTime;
+    }
+  }
+
+  // Fallback: compute HR average from trackpoints if Lap AvgHR missing
+  let avgHeartRate: number | null =
+    weightedHrTime > 0 ? Math.round(weightedHrSum / weightedHrTime) : null;
+  if (avgHeartRate === null) {
+    const hrPoints = [
+      ...xml.matchAll(
+        /<HeartRateBpm>[\s\S]*?<Value>\s*([0-9.]+)\s*<\/Value>[\s\S]*?<\/HeartRateBpm>/gi
+      ),
+    ]
+      .map((m) => Number(m[1]))
+      .filter((n) => !Number.isNaN(n) && n > 30);
+    if (hrPoints.length > 0) {
+      avgHeartRate = Math.round(
+        hrPoints.reduce((acc, v) => acc + v, 0) / hrPoints.length
+      );
+    }
+  }
+
+  if (totalTimeSec <= 0) {
+    throw new Error('TCX 檔案中找不到有效的運動時間資料');
+  }
+
+  const durationMinutes = Math.max(1, Math.round(totalTimeSec / 60));
+  const distanceKm =
+    totalDistanceMeters > 0
+      ? Math.round((totalDistanceMeters / 1000) * 100) / 100
+      : null;
+  const avgPaceSecPerKm =
+    distanceKm && distanceKm > 0 ? Math.round(totalTimeSec / distanceKm) : null;
+
+  const inferred = inferRunIntensity({
+    distanceKm,
+    durationMinutes,
+    avgHeartRate,
+    name: filename,
+  });
+
+  const label =
+    source === 'garmin'
+      ? 'Garmin TCX 匯入'
+      : source === 'coros'
+      ? 'COROS TCX 匯入'
+      : 'TCX 活動檔匯入';
+
+  return {
+    source,
+    workoutDate,
+    intensity: inferred.intensity,
+    durationMinutes,
+    distanceKm,
+    avgPaceSecPerKm,
+    avgHeartRate,
+    rpe: inferred.estimatedRpe,
+    notes: `${label} (${filename})`,
+  };
+}
+
+function parseGpx(xml: string, filename: string): ParsedWearableActivity {
+  const source = detectSourcePlatform(xml, filename);
+  const nameMatch = xml.match(/<name>\s*([^<]+?)\s*<\/name>/i);
+  const activityName = nameMatch?.[1]?.trim() || filename;
+
+  const trkptMatches = [
+    ...xml.matchAll(
+      /<trkpt\b[^>]*lat="([0-9.\-+]+)"[^>]*lon="([0-9.\-+]+)"[^>]*>([\s\S]*?)<\/trkpt>/gi
+    ),
+  ];
+
+  if (trkptMatches.length < 2) {
+    throw new Error('GPX 檔案缺少足夠的 GPS 軌跡點（至少需 2 個 trkpt）');
+  }
+
+  let totalDistanceMeters = 0;
+  let firstTimeMs: number | null = null;
+  let lastTimeMs: number | null = null;
+  let prevLat: number | null = null;
+  let prevLon: number | null = null;
+  const hrValues: number[] = [];
+
+  for (const match of trkptMatches) {
+    const lat = Number(match[1]);
+    const lon = Number(match[2]);
+    const inner = match[3];
+
+    if (prevLat !== null && prevLon !== null) {
+      const seg = haversineDistanceMeters(prevLat, prevLon, lat, lon);
+      if (seg >= 0 && seg < 5000) {
+        totalDistanceMeters += seg;
+      }
+    }
+    prevLat = lat;
+    prevLon = lon;
+
+    const timeMatch = inner.match(/<time>\s*([^<]+)\s*<\/time>/i);
+    if (timeMatch) {
+      const ts = Date.parse(timeMatch[1].trim());
+      if (!Number.isNaN(ts)) {
+        if (firstTimeMs === null) firstTimeMs = ts;
+        lastTimeMs = ts;
+      }
+    }
+
+    const hrMatch = inner.match(/<(?:[a-z0-9_]+:)?hr>\s*([0-9.]+)\s*<\/(?:[a-z0-9_]+:)?hr>/i);
+    if (hrMatch) {
+      const hr = Number(hrMatch[1]);
+      if (!Number.isNaN(hr) && hr > 30 && hr < 240) {
+        hrValues.push(hr);
+      }
+    }
+  }
+
+  const totalTimeSec =
+    firstTimeMs !== null && lastTimeMs !== null && lastTimeMs > firstTimeMs
+      ? (lastTimeMs - firstTimeMs) / 1000
+      : Math.max(600, Math.round((totalDistanceMeters / 1000) * 360));
+
+  const durationMinutes = Math.max(1, Math.round(totalTimeSec / 60));
+  const distanceKm =
+    totalDistanceMeters > 0
+      ? Math.round((totalDistanceMeters / 1000) * 100) / 100
+      : null;
+  const avgPaceSecPerKm =
+    distanceKm && distanceKm > 0 ? Math.round(totalTimeSec / distanceKm) : null;
+  const avgHeartRate =
+    hrValues.length > 0
+      ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length)
+      : null;
+
+  const workoutDate = firstTimeMs
+    ? new Date(firstTimeMs).toISOString().slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+
+  const inferred = inferRunIntensity({
+    distanceKm,
+    durationMinutes,
+    avgHeartRate,
+    name: activityName,
+  });
+
+  const label =
+    source === 'garmin'
+      ? 'Garmin GPX 匯入'
+      : source === 'coros'
+      ? 'COROS GPX 匯入'
+      : 'GPX 活動檔匯入';
+
+  return {
+    source,
+    workoutDate,
+    intensity: inferred.intensity,
+    durationMinutes,
+    distanceKm,
+    avgPaceSecPerKm,
+    avgHeartRate,
+    rpe: inferred.estimatedRpe,
+    notes: `${label}：${activityName}`,
+  };
+}
+
+/**
+ * 解析 Garmin Connect / COROS / Strava 匯出的 .tcx 或 .gpx 活動檔案
+ */
+export function parseWearableActivityFile(
+  filename: string,
+  content: string
+): ParsedWearableActivity {
+  const trimmed = content.trim();
+  if (!trimmed) {
+    throw new Error('檔案內容為空');
+  }
+
+  const lowerName = filename.toLowerCase();
+  if (lowerName.endsWith('.tcx') || trimmed.includes('<TrainingCenterDatabase')) {
+    return parseTcx(trimmed, filename);
+  }
+  if (lowerName.endsWith('.gpx') || trimmed.includes('<gpx')) {
+    return parseGpx(trimmed, filename);
+  }
+
+  throw new Error('目前僅支援 Garmin / COROS / Strava 匯出的 .tcx 或 .gpx 檔案');
+}

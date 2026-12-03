@@ -1,0 +1,421 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRightLeft, SlidersHorizontal, Smartphone } from 'lucide-react';
+import { MobileShell, type NavTabId } from '@/components/layout/MobileShell';
+import { BeginnerDashboard } from '@/components/dashboard/BeginnerDashboard';
+import { AdvancedDashboard } from '@/components/dashboard/AdvancedDashboard';
+import { YogaDashboard } from '@/components/dashboard/YogaDashboard';
+import { DailyCheckinForm } from '@/components/checkin/DailyCheckinForm';
+import { WorkoutLogForm } from '@/components/workouts/WorkoutLogForm';
+import { WorkoutHistoryList } from '@/components/workouts/WorkoutHistoryList';
+import { WearableHub } from '@/components/integrations/WearableHub';
+import { TrendsPanel } from '@/components/analytics/TrendsPanel';
+import { getPersonaConfig } from '@/config/personas';
+import {
+  deleteGuestWorkout,
+  getGuestTodayCheckin,
+  loadGuestCheckins,
+  loadGuestPlannedIntensity,
+  loadGuestWorkouts,
+  saveGuestPlannedIntensity,
+} from '@/lib/guest-data';
+import { updateClientGuestProfile } from '@/lib/mock-auth';
+import { evaluateDailyDecision } from '@/lib/rules-engine/evaluate';
+import type {
+  DailyCheckin,
+  OnboardingAnswerValue,
+  PersonaId,
+  UserProfile,
+  WorkoutIntensity,
+  WorkoutLog,
+} from '@/types';
+
+interface DashboardClientProps {
+  profile: UserProfile;
+  isGuest: boolean;
+  initialTodayCheckin: DailyCheckin | null;
+  initialRecentCheckins: DailyCheckin[];
+  initialWorkouts: WorkoutLog[];
+}
+
+export function DashboardClient({
+  profile: initialProfile,
+  isGuest,
+  initialTodayCheckin,
+  initialRecentCheckins,
+  initialWorkouts,
+}: DashboardClientProps) {
+  const router = useRouter();
+  const [profile, setProfile] = useState<UserProfile>(initialProfile);
+  const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
+  const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(
+    initialTodayCheckin
+  );
+  const [recentCheckins, setRecentCheckins] = useState<DailyCheckin[]>(
+    initialRecentCheckins
+  );
+  const [workouts, setWorkouts] = useState<WorkoutLog[]>(initialWorkouts);
+  const [plannedIntensity, setPlannedIntensity] = useState<WorkoutIntensity>(
+    initialProfile.personaId === 'advanced_runner'
+      ? 'tempo'
+      : initialProfile.personaId === 'yoga_mindful'
+      ? ((String(
+          initialProfile.onboardingAnswers.preferred_yoga_style ?? 'yoga_hatha'
+        ) || 'yoga_hatha') as WorkoutIntensity)
+      : 'run_walk'
+  );
+
+  // 訪客模式於 client mount 後從 localStorage 載入體感與訓練紀錄
+  useEffect(() => {
+    if (!isGuest) return;
+    setTodayCheckin(getGuestTodayCheckin());
+    setRecentCheckins(loadGuestCheckins());
+    setWorkouts(loadGuestWorkouts());
+    const storedPlanned = loadGuestPlannedIntensity();
+    if (storedPlanned) {
+      setPlannedIntensity(storedPlanned);
+    }
+  }, [isGuest]);
+
+  const persona = getPersonaConfig(profile.personaId);
+
+  const liveDecision = useMemo(() => {
+    return evaluateDailyDecision({
+      profile,
+      todayCheckin,
+      recentWorkouts: workouts,
+      plannedIntensity:
+        profile.personaId === 'advanced_runner' ||
+        profile.personaId === 'yoga_mindful'
+          ? plannedIntensity
+          : undefined,
+    });
+  }, [profile, todayCheckin, workouts, plannedIntensity]);
+
+  const handlePlannedIntensityChange = (next: WorkoutIntensity) => {
+    setPlannedIntensity(next);
+    if (isGuest) {
+      saveGuestPlannedIntensity(next);
+    }
+  };
+
+  const handleCheckinSaved = (saved: DailyCheckin) => {
+    setTodayCheckin(saved);
+    setRecentCheckins((prev) => [
+      saved,
+      ...prev.filter((c) => c.checkinDate !== saved.checkinDate),
+    ]);
+    setActiveTab('dashboard');
+  };
+
+  const handleWorkoutAdded = (
+    workout: WorkoutLog,
+    updatedGuestList?: WorkoutLog[]
+  ) => {
+    if (updatedGuestList) {
+      setWorkouts(updatedGuestList);
+    } else {
+      setWorkouts((prev) =>
+        [workout, ...prev].sort((a, b) =>
+          b.workoutDate.localeCompare(a.workoutDate)
+        )
+      );
+    }
+  };
+
+  const handleWearableImported = (
+    added: WorkoutLog[],
+    fullGuestList?: WorkoutLog[]
+  ) => {
+    if (fullGuestList) {
+      setWorkouts(fullGuestList);
+      return;
+    }
+    if (added.length > 0) {
+      setWorkouts((prev) =>
+        [...added, ...prev].sort((a, b) =>
+          b.workoutDate.localeCompare(a.workoutDate)
+        )
+      );
+    }
+  };
+
+  const handleWorkoutDelete = async (id: string) => {
+    if (isGuest) {
+      setWorkouts(deleteGuestWorkout(id));
+      return;
+    }
+
+    const prev = workouts;
+    setWorkouts((list) => list.filter((w) => w.id !== id));
+    try {
+      const res = await fetch(`/api/workouts?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        setWorkouts(prev);
+      }
+    } catch {
+      setWorkouts(prev);
+    }
+  };
+
+  // 訪客模式下提供一鍵切換三大族群預覽
+  const handleQuickSwitchGuestPersona = (targetId: PersonaId) => {
+    if (!isGuest || targetId === profile.personaId) return;
+    const presetAnswers: Record<string, OnboardingAnswerValue> =
+      targetId === 'advanced_runner'
+        ? {
+            current_weekly_km: 40,
+            target_race: 'half_marathon',
+            watch_platform: 'garmin',
+            strava_ready: 'yes',
+            pain_watch_areas: ['knee', 'achilles'],
+          }
+        : targetId === 'yoga_mindful'
+        ? {
+            weekly_days: '2',
+            preferred_yoga_style: 'yoga_hatha',
+            comfort_duration: 60,
+            past_discomfort: ['wrist', 'lower_back', 'neck_shoulder'],
+            primary_goal: 'release_tension',
+          }
+        : {
+            runner_stage: 'pure_beginner',
+            weekly_days: '3',
+            comfort_duration: 25,
+            past_discomfort: ['knee'],
+            primary_goal: 'habit',
+          };
+
+    const updated = updateClientGuestProfile({
+      personaId: targetId,
+      onboardingCompleted: true,
+      baselineWeeklyKm: targetId === 'advanced_runner' ? 40 : undefined,
+      onboardingAnswers: presetAnswers,
+    });
+    setProfile(updated);
+    if (targetId === 'advanced_runner') {
+      setPlannedIntensity('tempo');
+    } else if (targetId === 'yoga_mindful') {
+      setPlannedIntensity('yoga_hatha');
+    } else {
+      setPlannedIntensity('run_walk');
+    }
+    router.refresh();
+  };
+
+  return (
+    <MobileShell
+      showNav
+      activeTab={activeTab}
+      onTabSelect={setActiveTab}
+      headerTitle="RunSense AI"
+      headerSubtitle={`${persona.name} • ${persona.badge}`}
+      isGuest={isGuest}
+      showHeaderActions
+    >
+      {/* Guest Quick Persona Switcher Bar */}
+      {isGuest && activeTab === 'dashboard' && (
+        <div className="bg-amber-50/80 border-b border-amber-200/70 px-4 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-amber-900">
+            <ArrowRightLeft className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>預覽切換族群：</span>
+          </div>
+          <div className="flex items-center gap-1 flex-wrap justify-end">
+            <button
+              type="button"
+              onClick={() => handleQuickSwitchGuestPersona('beginner_returner')}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                profile.personaId === 'beginner_returner'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 border border-slate-200'
+              }`}
+            >
+              新手・回鍋
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickSwitchGuestPersona('advanced_runner')}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                profile.personaId === 'advanced_runner'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 border border-slate-200'
+              }`}
+            >
+              進階跑者
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickSwitchGuestPersona('yoga_mindful')}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                profile.personaId === 'yoga_mindful'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 border border-slate-200'
+              }`}
+            >
+              瑜珈・伸展
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'dashboard' &&
+        (profile.personaId === 'beginner_returner' ? (
+          <BeginnerDashboard
+            profile={profile}
+            todayCheckin={todayCheckin}
+            recentWorkouts={workouts}
+            decision={liveDecision}
+            onGoToCheckin={() => setActiveTab('checkin')}
+            onGoToWorkouts={() => setActiveTab('workouts')}
+          />
+        ) : profile.personaId === 'yoga_mindful' ? (
+          <YogaDashboard
+            profile={profile}
+            todayCheckin={todayCheckin}
+            recentWorkouts={workouts}
+            decision={liveDecision}
+            plannedIntensity={plannedIntensity}
+            onGoToCheckin={() => setActiveTab('checkin')}
+            onGoToWorkouts={() => setActiveTab('workouts')}
+          />
+        ) : (
+          <AdvancedDashboard
+            profile={profile}
+            todayCheckin={todayCheckin}
+            recentWorkouts={workouts}
+            decision={liveDecision}
+            plannedIntensity={plannedIntensity}
+            onGoToCheckin={() => setActiveTab('checkin')}
+            onGoToWorkouts={() => setActiveTab('workouts')}
+            onOpenStravaNotice={() => setActiveTab('workouts')}
+          />
+        ))}
+
+      {activeTab === 'checkin' && (
+        <DailyCheckinForm
+          key={profile.personaId}
+          profile={profile}
+          isGuest={isGuest}
+          existingCheckin={todayCheckin}
+          recentWorkouts={workouts}
+          plannedIntensity={plannedIntensity}
+          onPlannedIntensityChange={handlePlannedIntensityChange}
+          onSaved={handleCheckinSaved}
+        />
+      )}
+
+      {activeTab === 'workouts' && (
+        <div className="px-5 py-5 space-y-5">
+          {profile.personaId === 'advanced_runner' && (
+            <WearableHub
+              profile={profile}
+              isGuest={isGuest}
+              onWorkoutsImported={handleWearableImported}
+            />
+          )}
+          <WorkoutLogForm
+            key={profile.personaId}
+            profile={profile}
+            isGuest={isGuest}
+            recentWorkouts={workouts}
+            onWorkoutAdded={handleWorkoutAdded}
+          />
+          <WorkoutHistoryList
+            personaId={profile.personaId}
+            workouts={workouts}
+            onDelete={handleWorkoutDelete}
+          />
+        </div>
+      )}
+
+      {activeTab === 'trends' && (
+        <div className="px-5 py-5 space-y-4">
+          <div className="space-y-0.5">
+            <h2 className="text-lg font-bold tracking-tight text-slate-900">
+              訓練負荷與傷痛趨勢
+            </h2>
+            <p className="text-xs text-slate-500">
+              整合近 4 週累積負荷、近 7 天局部痠痛熱度與 RPE 變化曲線
+            </p>
+          </div>
+          <TrendsPanel
+            profile={profile}
+            checkins={recentCheckins}
+            workouts={workouts}
+          />
+        </div>
+      )}
+
+      {activeTab === 'profile' && (
+        <div className="px-5 py-5 space-y-4">
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+            <p className="text-xs font-semibold text-slate-500">目前帳號資訊</p>
+            <p className="text-base font-bold text-slate-900">
+              {profile.fullName ?? '使用者'}
+            </p>
+            <p className="text-xs text-slate-600">
+              {profile.email ?? '未提供 Email'}
+            </p>
+            <div className="pt-1 flex flex-wrap gap-1.5">
+              <span className="rounded-full bg-slate-900 text-white px-2.5 py-0.5 text-[11px] font-semibold">
+                {persona.name}
+              </span>
+              <span className="rounded-full bg-white border border-slate-200 text-slate-600 px-2.5 py-0.5 text-[11px]">
+                開始日期：{profile.planStartDate}
+              </span>
+            </div>
+          </div>
+
+          {/* PWA Add to Home Screen Tip */}
+          <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+              <Smartphone className="w-4 h-4 text-emerald-600" />
+              <span>支援 PWA 安裝至手機主畫面</span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-emerald-900/90">
+              iPhone Safari 點選底部「分享」→「加入主畫面」；Android Chrome 點選右上選單「安裝應用程式」，即可像原生 App 一樣全螢幕開啟每日 10 秒回報。
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2">
+            <p className="text-xs font-semibold text-slate-500">
+              安全紅線即時決策快照（規則引擎輸出）
+            </p>
+            <pre className="text-[11px] bg-slate-900 text-emerald-300 rounded-xl p-3 overflow-x-auto leading-relaxed">
+              {JSON.stringify(
+                {
+                  personaId: profile.personaId,
+                  statusLevel: liveDecision.statusLevel,
+                  originalIntensity: liveDecision.originalIntensity,
+                  recommendedIntensity: liveDecision.recommendedIntensity,
+                  wasDowngraded: liveDecision.wasDowngraded,
+                  hrvOverriddenByPain: liveDecision.hrvOverriddenByPain,
+                  weeklyDistanceKm: liveDecision.weeklyDistanceKm,
+                  maxSafeWeeklyKm: liveDecision.maxSafeWeeklyKm,
+                  triggeredRedLines: liveDecision.triggeredRedLines.map(
+                    (r) => r.ruleId
+                  ),
+                },
+                null,
+                2
+              )}
+            </pre>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => router.push('/onboarding?edit=1')}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white py-3.5 text-sm font-semibold transition"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>重新執行動態建檔流程</span>
+          </button>
+        </div>
+      )}
+    </MobileShell>
+  );
+}
