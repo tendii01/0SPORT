@@ -1,6 +1,42 @@
 import { inferRunIntensity } from './providers.ts';
 import type { ParsedWearableActivity, WearableProviderId } from '../../types/index.ts';
 
+/**
+ * 將 TCX/GPX 內的 UTC ISO 時間戳轉為使用者本地時區日期 (YYYY-MM-DD)，
+ * 避免台灣早上跑步（如 06:00 UTC+8 = 前一天 22:00Z）被誤判成前一天。
+ */
+export function formatTimestampToLocalDate(
+  input: string | number,
+  timeZone?: string
+): string {
+  const date = typeof input === 'number' ? new Date(input) : new Date(input);
+  if (Number.isNaN(date.getTime())) {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+    const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+    const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+    return `${y}-${m}-${d}`;
+  }
+
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
@@ -44,11 +80,11 @@ function detectSourcePlatform(
 function parseTcx(xml: string, filename: string): ParsedWearableActivity {
   const source = detectSourcePlatform(xml, filename);
 
-  // Extract start date from <Id> or <Lap StartTime="...">
+  // Extract start date from <Id> or <Lap StartTime="..."> and convert UTC -> local date
   const idMatch = xml.match(/<Id>\s*([0-9T:\-.Z+]+)\s*<\/Id>/i);
   const lapStartMatch = xml.match(/<Lap[^>]*StartTime="([^"]+)"/i);
   const rawDate = idMatch?.[1] || lapStartMatch?.[1] || new Date().toISOString();
-  const workoutDate = rawDate.slice(0, 10);
+  const workoutDate = formatTimestampToLocalDate(rawDate);
 
   // Extract lap totals
   const lapMatches = [...xml.matchAll(/<Lap\b[\s\S]*?<\/Lap>/gi)];
@@ -206,8 +242,8 @@ function parseGpx(xml: string, filename: string): ParsedWearableActivity {
       : null;
 
   const workoutDate = firstTimeMs
-    ? new Date(firstTimeMs).toISOString().slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
+    ? formatTimestampToLocalDate(firstTimeMs)
+    : formatTimestampToLocalDate(Date.now());
 
   const inferred = inferRunIntensity({
     distanceKm,

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseWearableActivityFile } from './file-parser.ts';
+import {
+  formatTimestampToLocalDate,
+  parseWearableActivityFile,
+} from './file-parser.ts';
 
 const SAMPLE_GARMIN_TCX = `<?xml version="1.0" encoding="UTF-8"?>
 <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
@@ -59,4 +62,12 @@ test('COROS GPX 解析：正確識別 COROS 裝置、計算 Haversine 距離與�
   assert.equal(result.durationMinutes, 6);
   assert.ok(result.distanceKm !== null && result.distanceKm > 0.9 && result.distanceKm < 1.1);
   assert.equal(result.avgHeartRate, 146);
+});
+
+test('UTC 時間轉台灣本地日期：早上 06:00 (前一日 22:00Z) 正確顯示為當日而非前一天', () => {
+  const taipeiDate = formatTimestampToLocalDate(
+    '2026-12-02T22:00:00Z',
+    'Asia/Taipei'
+  );
+  assert.equal(taipeiDate, '2026-12-03');
 });

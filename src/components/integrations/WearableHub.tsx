@@ -10,17 +10,39 @@ import {
   Loader2,
   RefreshCw,
   Watch,
+  X,
 } from 'lucide-react';
 import { parseWearableActivityFile } from '@/lib/integrations/file-parser';
 import { WEARABLE_PROVIDER_LIST } from '@/lib/integrations/providers';
 import { addGuestWorkout, loadGuestWorkouts } from '@/lib/guest-data';
-import { formatPace } from '@/lib/rules-engine/red-lines';
-import type { ParsedWearableActivity, UserProfile, WorkoutLog } from '@/types';
+import { formatPace, getIntensityLabel } from '@/lib/rules-engine/red-lines';
+import type {
+  ParsedWearableActivity,
+  UserProfile,
+  WorkoutIntensity,
+  WorkoutLog,
+} from '@/types';
 
 interface WearableHubProps {
   profile: UserProfile;
   isGuest: boolean;
   onWorkoutsImported: (added: WorkoutLog[], fullGuestList?: WorkoutLog[]) => void;
+}
+
+const IMPORT_INTENSITY_OPTIONS: WorkoutIntensity[] = [
+  'easy',
+  'steady',
+  'tempo',
+  'interval',
+  'long_run',
+];
+
+function getRpeHint(rpe: number): string {
+  if (rpe <= 3) return '非常輕鬆・可暢聊';
+  if (rpe <= 5) return '舒服有氧・微喘可說整句';
+  if (rpe <= 7) return '中等偏喘・節奏負荷';
+  if (rpe <= 9) return '非常吃力・高強度刺激';
+  return '極限衝刺・完全無法說話';
 }
 
 export function WearableHub({
@@ -32,6 +54,10 @@ export function WearableHub({
   const showStrava = process.env.NEXT_PUBLIC_ENABLE_STRAVA_LOGIN === 'true';
   const [syncingStrava, setSyncingStrava] = useState(false);
   const [importingFile, setImportingFile] = useState(false);
+  const [savingPending, setSavingPending] = useState(false);
+  const [pendingActivity, setPendingActivity] =
+    useState<ParsedWearableActivity | null>(null);
+  const [pendingFilename, setPendingFilename] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -86,10 +112,12 @@ export function WearableHub({
           notes: item.notes,
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        saved.push(data.workout as WorkoutLog);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || '寫入訓練紀錄失敗，請稍後再試');
       }
+      const data = await res.json();
+      saved.push(data.workout as WorkoutLog);
     }
 
     if (saved.length > 0) {
@@ -163,6 +191,7 @@ export function WearableHub({
     }
   };
 
+  // 第一步：解析 .tcx / .gpx 後先進入「確認與自訂 RPE / 類型」卡片，不盲目存檔
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -174,22 +203,49 @@ export function WearableHub({
     try {
       const text = await file.text();
       const parsed = parseWearableActivityFile(file.name, text);
-      await persistParsedActivities([parsed]);
-
-      const paceStr = formatPace(parsed.avgPaceSecPerKm);
-      const hrStr = parsed.avgHeartRate ? `・平均心率 ${parsed.avgHeartRate} bpm` : '';
-      setStatusMessage(
-        `已解析 ${file.name}：${parsed.workoutDate}・${parsed.distanceKm ?? '--'} km・${parsed.durationMinutes} 分（配速 ${paceStr}${hrStr}）`
-      );
+      setPendingActivity(parsed);
+      setPendingFilename(file.name);
     } catch (err) {
+      setPendingActivity(null);
       setErrorMessage(
-        err instanceof Error ? err.message : '解析檔案失敗，請確認為有效的 .tcx 或 .gpx 檔'
+        err instanceof Error
+          ? err.message
+          : '解析檔案失敗，請確認為有效的 .tcx 或 .gpx 檔'
       );
     } finally {
       setImportingFile(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+    }
+  };
+
+  // 第二步：跑者確認日期、強度與真實 RPE 後正式寫入資料庫
+  const handleConfirmPendingImport = async () => {
+    if (!pendingActivity) return;
+    setSavingPending(true);
+    setErrorMessage(null);
+
+    try {
+      await persistParsedActivities([pendingActivity]);
+      const paceStr = formatPace(pendingActivity.avgPaceSecPerKm);
+      const hrStr = pendingActivity.avgHeartRate
+        ? `・平均心率 ${pendingActivity.avgHeartRate} bpm`
+        : '';
+      setStatusMessage(
+        `已成功匯入 ${pendingFilename}：${pendingActivity.workoutDate}・${getIntensityLabel(
+          pendingActivity.intensity,
+          false
+        )}・${pendingActivity.distanceKm ?? '--'} km・RPE ${pendingActivity.rpe}/10（配速 ${paceStr}${hrStr}）`
+      );
+      setPendingActivity(null);
+      setPendingFilename('');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : '儲存匯入紀錄時發生錯誤'
+      );
+    } finally {
+      setSavingPending(false);
     }
   };
 
@@ -211,7 +267,7 @@ export function WearableHub({
             </>
           ) : (
             <>
-              支援直接匯入 Garmin Connect 或 COROS 匯出的 <code>.tcx</code> / <code>.gpx</code> 活動檔，自動解析距離、配速與平均心率。
+              支援直接匯入 Garmin Connect 或 COROS 匯出的 <code>.tcx</code> / <code>.gpx</code> 活動檔，解析後可自訂課表類型與體感 RPE 再儲存。
             </>
           )}
         </p>
@@ -261,22 +317,18 @@ export function WearableHub({
       )}
 
       {/* Garmin / COROS Direct File Import (.tcx / .gpx) */}
-      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <FileUp className="w-4 h-4 text-indigo-600" />
             <span className="text-xs font-bold text-slate-900">
-              Garmin / COROS 活動檔直接匯入（免審核立即可用）
+              選擇 Garmin / COROS 活動檔
             </span>
           </div>
           <span className="text-xs font-semibold text-slate-500">
             .tcx / .gpx
           </span>
         </div>
-
-        <p className="text-xs text-slate-600 leading-relaxed">
-          從 Garmin Connect 或 COROS Training Hub 匯出 <code>.tcx</code>（含完整心率與圈數）或 <code>.gpx</code> 檔案，系統自動解析距離、配速與平均心率並寫入紀錄。
-        </p>
 
         <label
           className={`w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] transition py-3 text-xs font-bold text-white cursor-pointer ${
@@ -303,6 +355,176 @@ export function WearableHub({
             </>
           )}
         </label>
+
+        {/* 解析完成後的確認與自訂面板（修正類型、RPE 與確認本地日期） */}
+        {pendingActivity && (
+          <div className="rounded-2xl bg-white border-2 border-indigo-200 p-4 space-y-3.5 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-indigo-700">
+                  已解析檔案，請確認類型與真實體感
+                </p>
+                <p className="text-xs text-slate-500 break-all mt-0.5">
+                  {pendingFilename}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingActivity(null);
+                  setPendingFilename('');
+                }}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="取消匯入"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 自動解析出的客觀手錶數據 */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                <span className="text-slate-500 block">距離 / 時間</span>
+                <strong className="text-slate-900">
+                  {pendingActivity.distanceKm ?? '--'} km・
+                  {pendingActivity.durationMinutes} 分
+                </strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                <span className="text-slate-500 block">配速 / 心率</span>
+                <strong className="text-slate-900">
+                  {formatPace(pendingActivity.avgPaceSecPerKm)}
+                  {pendingActivity.avgHeartRate
+                    ? `・${pendingActivity.avgHeartRate} bpm`
+                    : ''}
+                </strong>
+              </div>
+            </div>
+
+            {/* 可確認／調整的運動日期（已自動轉為台灣本地日期） */}
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-slate-700">
+                運動日期（已自動轉為本地時區）
+              </span>
+              <input
+                type="date"
+                value={pendingActivity.workoutDate}
+                onChange={(e) =>
+                  setPendingActivity({
+                    ...pendingActivity,
+                    workoutDate: e.target.value,
+                  })
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-900"
+              />
+            </label>
+
+            {/* 跑者自選課表類型 */}
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold text-slate-700">
+                本次訓練類型
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {IMPORT_INTENSITY_OPTIONS.map((opt) => {
+                  const active = pendingActivity.intensity === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() =>
+                        setPendingActivity({
+                          ...pendingActivity,
+                          intensity: opt,
+                        })
+                      }
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
+                        active
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {getIntensityLabel(opt, false)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 跑者自填體感 RPE (1-10) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700">
+                  自覺體感強度 RPE (1–10)
+                </span>
+                <span className="text-sm font-extrabold text-indigo-700">
+                  {pendingActivity.rpe} / 10
+                </span>
+              </div>
+              <input
+                type="range"
+                className="w-full runsense-slider"
+                min={1}
+                max={10}
+                step={1}
+                value={pendingActivity.rpe}
+                onChange={(e) =>
+                  setPendingActivity({
+                    ...pendingActivity,
+                    rpe: Number(e.target.value),
+                  })
+                }
+              />
+              <p className="text-xs text-slate-600">
+                {getRpeHint(pendingActivity.rpe)}
+              </p>
+            </div>
+
+            {/* 備註 */}
+            <input
+              type="text"
+              value={pendingActivity.notes}
+              onChange={(e) =>
+                setPendingActivity({
+                  ...pendingActivity,
+                  notes: e.target.value,
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+            />
+
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingActivity(null);
+                  setPendingFilename('');
+                }}
+                disabled={savingPending}
+                className="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-semibold text-slate-700"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPendingImport}
+                disabled={savingPending}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 py-2.5 text-xs font-bold text-white"
+              >
+                {savingPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>儲存中...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>確認匯入這筆紀錄</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Platform Status Reference Cards */}
