@@ -14,9 +14,14 @@ export default async function OnboardingPage() {
 
   return (
     <MobileShell
-      headerTitle="個人狀態建檔"
-      headerSubtitle="約 30 秒完成，系統將套用對應安全紅線"
+      headerTitle={profile.onboardingCompleted ? '修改個人設定' : '個人狀態建檔'}
+      headerSubtitle={
+        profile.onboardingCompleted
+          ? '可隨時取消返回，原本資料不會遺失'
+          : '約 30 秒完成，系統將套用對應安全紅線'
+      }
       isGuest={isGuest}
+      cancelHref={profile.onboardingCompleted ? '/dashboard' : undefined}
     >
       <OnboardingFlow initialProfile={profile} isGuest={isGuest} />
     </MobileShell>

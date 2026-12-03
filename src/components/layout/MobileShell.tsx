@@ -10,6 +10,7 @@ import {
   LogOut,
   SlidersHorizontal,
   User,
+  X,
 } from 'lucide-react';
 import { clearClientGuestSession } from '@/lib/mock-auth';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
@@ -25,6 +26,7 @@ interface MobileShellProps {
   headerSubtitle?: string;
   isGuest?: boolean;
   showHeaderActions?: boolean;
+  cancelHref?: string;
 }
 
 export function MobileShell({
@@ -36,6 +38,7 @@ export function MobileShell({
   headerSubtitle,
   isGuest = false,
   showHeaderActions = false,
+  cancelHref,
 }: MobileShellProps) {
   const router = useRouter();
 
@@ -76,7 +79,7 @@ export function MobileShell({
               )}
             </div>
 
-            {showHeaderActions && (
+            {showHeaderActions ? (
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
@@ -97,7 +100,16 @@ export function MobileShell({
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
+            ) : cancelHref ? (
+              <button
+                type="button"
+                onClick={() => router.push(cancelHref)}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 active:scale-95 transition px-3 py-1.5 text-xs font-semibold text-slate-700 shrink-0"
+              >
+                <X className="w-4 h-4" />
+                <span>取消</span>
+              </button>
+            ) : null}
           </header>
         )}
 

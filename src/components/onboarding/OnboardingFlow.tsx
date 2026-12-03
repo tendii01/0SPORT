@@ -694,6 +694,17 @@ export function OnboardingFlow({
 
       {/* Bottom Sticky Action Buttons */}
       <div className="flex items-center gap-2.5 pt-4 border-t border-slate-100">
+        {stepIndex === 0 && initialProfile.onboardingCompleted && (
+          <button
+            type="button"
+            onClick={() => router.push('/dashboard')}
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.99] transition px-4 py-3.5 text-sm font-semibold text-slate-700"
+          >
+            <span>取消返回</span>
+          </button>
+        )}
+
         {stepIndex > 0 && (
           <button
             type="button"
