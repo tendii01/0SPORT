@@ -4,9 +4,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRightLeft,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Edit3,
+  Loader2,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Watch,
@@ -61,6 +64,7 @@ export function DashboardClient({
   const [workoutEntryMode, setWorkoutEntryMode] = useState<
     'none' | 'import' | 'manual'
   >('none');
+  const [openingProfileEdit, setOpeningProfileEdit] = useState(false);
   const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(
     initialTodayCheckin
   );
@@ -485,38 +489,125 @@ export function DashboardClient({
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2">
-            <p className="text-xs font-semibold text-slate-500">
-              安全紅線即時決策快照（規則引擎輸出）
-            </p>
-            <pre className="text-xs bg-slate-900 text-emerald-300 rounded-xl p-3 overflow-x-auto leading-relaxed">
-              {JSON.stringify(
-                {
-                  personaId: profile.personaId,
-                  statusLevel: liveDecision.statusLevel,
-                  originalIntensity: liveDecision.originalIntensity,
-                  recommendedIntensity: liveDecision.recommendedIntensity,
-                  wasDowngraded: liveDecision.wasDowngraded,
-                  hrvOverriddenByPain: liveDecision.hrvOverriddenByPain,
-                  weeklyDistanceKm: liveDecision.weeklyDistanceKm,
-                  maxSafeWeeklyKm: liveDecision.maxSafeWeeklyKm,
-                  triggeredRedLines: liveDecision.triggeredRedLines.map(
-                    (r) => r.ruleId
-                  ),
-                },
-                null,
-                2
+          {/* 中文白話「我的安全保護規則摘要」 */}
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                <p className="text-base font-bold text-slate-900">
+                  我的安全保護規則摘要
+                </p>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold shrink-0 ${
+                  liveDecision.statusLevel === 'red'
+                    ? 'bg-rose-100 text-rose-700'
+                    : liveDecision.statusLevel === 'amber'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-700'
+                }`}
+              >
+                {liveDecision.statusLevel === 'red'
+                  ? '休養保護中'
+                  : liveDecision.statusLevel === 'amber'
+                  ? '降階保護中'
+                  : '安全綠燈'}
+              </span>
+            </div>
+
+            <ul className="space-y-2.5 text-sm text-slate-700 leading-relaxed">
+              {profile.personaId === 'advanced_runner' ? (
+                <>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>週跑量安全上限</strong>：本週最多{' '}
+                      <strong>{liveDecision.maxSafeWeeklyKm ?? 44} 公里</strong>
+                      （依基準週跑量 +10% 計算，已累積 {liveDecision.weeklyDistanceKm} 公里）
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>傷痛優先於手錶</strong>：任一部位痠痛達 4 分以上，即使手錶 HRV 極佳也強制降階為輕鬆跑或休跑
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>生活壓力保護</strong>：壓力偏高且睡眠不足時，自動調降強度課表避免累積疲勞
+                    </span>
+                  </li>
+                </>
+              ) : profile.personaId === 'yoga_mindful' ? (
+                <>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-rose-500 shrink-0 mt-1" />
+                    <span>
+                      <strong>每週溫和節奏</strong>：設定每週練習{' '}
+                      <strong>{String(profile.onboardingAnswers.weekly_days ?? '2')} 天</strong>
+                      ，不看里程與配速
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-rose-500 shrink-0 mt-1" />
+                    <span>
+                      <strong>手腕與下背保護</strong>：手腕、下背或肩頸不適達 4 分以上，自動避開撐體流瑜珈，切換為修復／陰瑜珈
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-rose-500 shrink-0 mt-1" />
+                    <span>
+                      <strong>身心壓力照顧</strong>：生活高壓且睡不好時，改為溫和伸展與深層呼吸助眠
+                    </span>
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>關節適應保護期</strong>：
+                      {String(profile.onboardingAnswers.runner_stage ?? 'pure_beginner') ===
+                      'pure_beginner'
+                        ? '純新手前 2 週強制跑走交替，建立膝蓋與肌腱耐受度'
+                        : '回鍋族前 4 週禁止間歇跑，預防舊傷復發'}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>每週完成目標</strong>：每週輕鬆運動{' '}
+                      <strong>{String(profile.onboardingAnswers.weekly_days ?? '3')} 天</strong>
+                      ，不需手錶、平安完成即滿分
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>局部不適保護</strong>：任一部位痠痛達 4 分以上，自動改為安心休息或舒緩伸展
+                    </span>
+                  </li>
+                </>
               )}
-            </pre>
+            </ul>
           </div>
 
           <button
             type="button"
-            onClick={() => router.push('/onboarding?edit=1')}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white py-3.5 text-sm font-semibold transition"
+            disabled={openingProfileEdit}
+            onClick={() => {
+              setOpeningProfileEdit(true);
+              router.push('/onboarding?edit=1');
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-70 text-white py-3.5 text-sm font-semibold transition"
           >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span>重新執行動態建檔流程</span>
+            {openingProfileEdit ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <SlidersHorizontal className="w-4 h-4" />
+            )}
+            <span>{openingProfileEdit ? '開啟設定中...' : '修改族群與個人設定'}</span>
           </button>
         </div>
       )}
