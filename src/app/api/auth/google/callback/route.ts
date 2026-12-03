@@ -31,10 +31,14 @@ export async function GET(request: Request) {
   const oauthError =
     searchParams.get('error_description') || searchParams.get('error');
   if (oauthError) {
+    // 使用者主動點「取消」時，優雅回到登入頁而不顯示嚇人的紅色錯誤訊息
+    if (searchParams.get('error') === 'access_denied') {
+      return clearTempCookies(NextResponse.redirect(`${baseOrigin}/login`));
+    }
     return clearTempCookies(
       NextResponse.redirect(
         `${baseOrigin}/login?error=${encodeURIComponent(
-          `Google 授權取消或失敗：${oauthError}`
+          `Google 授權失敗：${oauthError}`
         )}`
       )
     );
