@@ -9,12 +9,12 @@ const config: Config = {
   theme: {
     extend: {
       fontSize: {
-        xs: ['0.875rem', { lineHeight: '1.35rem' }],   // 14px（老花友善最小字級）
-        sm: ['1rem', { lineHeight: '1.55rem' }],       // 16px（標準內文）
-        base: ['1.125rem', { lineHeight: '1.75rem' }], // 18px
-        lg: ['1.25rem', { lineHeight: '1.85rem' }],    // 20px
-        xl: ['1.45rem', { lineHeight: '2rem' }],       // ~23px
-        '2xl': ['1.7rem', { lineHeight: '2.25rem' }],  // ~27px
+        xs: ['0.9375rem', { lineHeight: '1.45rem' }],  // 15px（老花友善最小字級）
+        sm: ['1.0625rem', { lineHeight: '1.65rem' }],  // 17px（舒適內文）
+        base: ['1.1875rem', { lineHeight: '1.8rem' }], // 19px（卡片標題／按鈕）
+        lg: ['1.3125rem', { lineHeight: '1.9rem' }],   // 21px
+        xl: ['1.5rem', { lineHeight: '2.1rem' }],      // 24px
+        '2xl': ['1.75rem', { lineHeight: '2.3rem' }],  // 28px
       },
       fontFamily: {
         sans: [

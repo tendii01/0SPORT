@@ -99,55 +99,55 @@ export function LoginCard({ initialError }: LoginCardProps) {
         </div>
 
         <div className="space-y-3">
-          <h1 className="text-[30px] leading-[1.3] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[32px] leading-[1.3] font-bold tracking-tight text-slate-900">
             不只看手錶心率，
             <br />
             <span className="text-emerald-600">更讀懂你的局部體感</span>
           </h1>
-          <p className="text-sm leading-relaxed text-slate-600">
+          <p className="text-base leading-relaxed text-slate-700">
             補足運動手錶「忽略關節痠痛與生活壓力」的盲區。無論是新手、進階跑者或瑜珈練習者，都由安全紅線為你把關。
           </p>
         </div>
 
         {/* Feature Highlights */}
-        <div className="grid grid-cols-1 gap-2.5 pt-1">
-          <div className="flex items-start gap-3 rounded-2xl bg-slate-50 border border-slate-100 p-3.5">
-            <div className="rounded-xl bg-emerald-100/80 p-2 text-emerald-700 shrink-0">
-              <ShieldCheck className="w-4 h-4" />
+        <div className="grid grid-cols-1 gap-3 pt-1">
+          <div className="flex items-start gap-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 p-4">
+            <div className="rounded-xl bg-emerald-100/80 p-2.5 text-emerald-700 shrink-0 mt-0.5">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-base font-bold text-slate-900">
                 安全紅線優先於手錶綠燈
               </p>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-sm text-slate-700 mt-1 leading-relaxed">
                 局部痠痛達警戒值，即使 HRV 極佳也強制降階防受傷
               </p>
             </div>
           </div>
 
-          <div className="flex items-start gap-3 rounded-2xl bg-slate-50 border border-slate-100 p-3.5">
-            <div className="rounded-xl bg-indigo-100/80 p-2 text-indigo-700 shrink-0">
-              <HeartPulse className="w-4 h-4" />
+          <div className="flex items-start gap-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 p-4">
+            <div className="rounded-xl bg-indigo-100/80 p-2.5 text-indigo-700 shrink-0 mt-0.5">
+              <HeartPulse className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-base font-bold text-slate-900">
                 三族群動態分流介面
               </p>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-sm text-slate-700 mt-1 leading-relaxed">
                 新手免錶看時間＋RPE；進階整合週跑量；瑜珈族專注手腕與下背保護
               </p>
             </div>
           </div>
 
-          <div className="flex items-start gap-3 rounded-2xl bg-slate-50 border border-slate-100 p-3.5">
-            <div className="rounded-xl bg-amber-100/80 p-2 text-amber-700 shrink-0">
-              <Activity className="w-4 h-4" />
+          <div className="flex items-start gap-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 p-4">
+            <div className="rounded-xl bg-amber-100/80 p-2.5 text-amber-700 shrink-0 mt-0.5">
+              <Activity className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-slate-900">
+              <p className="text-base font-bold text-slate-900">
                 規則引擎 × Gemini 雙層 AI
               </p>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-sm text-slate-700 mt-1 leading-relaxed">
                 確定性規則守底線，AI 教練提供個人化復盤與 7 天動態課表
               </p>
             </div>
@@ -172,7 +172,7 @@ export function LoginCard({ initialError }: LoginCardProps) {
           type="button"
           onClick={handleGoogleLogin}
           disabled={loadingProvider !== null}
-          className="w-full flex items-center justify-center gap-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60 transition px-5 py-4 text-sm font-semibold text-white shadow-sm"
+          className="w-full flex items-center justify-center gap-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60 transition px-5 py-4 text-base font-bold text-white shadow-sm"
         >
           <svg
             className="w-5 h-5 shrink-0"
