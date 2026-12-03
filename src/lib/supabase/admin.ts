@@ -1,14 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
+import {
+  getNormalizedSupabaseServiceKey,
+  getNormalizedSupabaseUrl,
+} from '@/lib/supabase/env';
 
 export function isSupabaseAdminConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return Boolean(
-    url &&
-      serviceKey &&
-      !url.includes('your-project-id') &&
-      !serviceKey.includes('your-supabase-service-role-key')
-  );
+  return Boolean(getNormalizedSupabaseUrl() && getNormalizedSupabaseServiceKey());
 }
 
 /**
@@ -16,8 +13,8 @@ export function isSupabaseAdminConfigured(): boolean {
  * 絕對不可於任何 Client Component 匯入此檔案！
  */
 export function createAdminSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = getNormalizedSupabaseUrl();
+  const serviceKey = getNormalizedSupabaseServiceKey();
 
   if (!url || !serviceKey) {
     throw new Error('缺少 NEXT_PUBLIC_SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY');

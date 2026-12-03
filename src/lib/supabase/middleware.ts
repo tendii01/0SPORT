@@ -6,6 +6,10 @@ import {
   isGuestModeEnabled,
   parseGuestProfile,
 } from '@/lib/mock-auth';
+import {
+  getNormalizedSupabaseAnonKey,
+  getNormalizedSupabaseUrl,
+} from '@/lib/supabase/env';
 import { isServerSupabaseConfigured } from '@/lib/supabase/server';
 
 const PROTECTED_PATHS = ['/onboarding', '/dashboard'];
@@ -51,8 +55,8 @@ export async function updateSessionAndProtectRoutes(request: NextRequest) {
   // 1. 優先檢查 Supabase 真實 Session
   if (isServerSupabaseConfigured()) {
     const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      getNormalizedSupabaseUrl()!,
+      getNormalizedSupabaseAnonKey()!,
       {
         cookies: {
           getAll() {

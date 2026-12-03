@@ -1,21 +1,18 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import {
+  getNormalizedSupabaseAnonKey,
+  getNormalizedSupabaseUrl,
+} from '@/lib/supabase/env';
 
 export function isServerSupabaseConfigured(): boolean {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return Boolean(
-    url &&
-      anonKey &&
-      !url.includes('your-project-id') &&
-      !anonKey.includes('your-supabase-anon-key')
-  );
+  return Boolean(getNormalizedSupabaseUrl() && getNormalizedSupabaseAnonKey());
 }
 
 export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  const url = getNormalizedSupabaseUrl()!;
+  const anonKey = getNormalizedSupabaseAnonKey()!;
 
   return createServerClient(url, anonKey, {
     cookies: {
