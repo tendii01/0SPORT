@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import {
+  checkRateLimit,
+  checkSameOrigin,
+  parseJsonWithLimit,
+} from '@/lib/security/guard';
+import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
@@ -9,12 +14,22 @@ const ALLOWED_UPGRADE_TARGETS = ['brisk_walking', 'slow_jogging'] as const;
 type UpgradeTarget = (typeof ALLOWED_UPGRADE_TARGETS)[number];
 
 export async function POST(request: Request) {
-  let body: { targetPersonaId?: string };
-  try {
-    body = (await request.json()) as { targetPersonaId?: string };
-  } catch {
-    return NextResponse.json({ error: '無效的 JSON 請求' }, { status: 400 });
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: '不允許跨站請求' }, { status: 403 });
   }
+
+  const parsedBody = await parseJsonWithLimit<{ targetPersonaId?: string }>(
+    request,
+    4 * 1024
+  );
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.error },
+      { status: parsedBody.status }
+    );
+  }
+  const body = parsedBody.data;
 
   const target = body.targetPersonaId as UpgradeTarget | undefined;
   if (!target || !ALLOWED_UPGRADE_TARGETS.includes(target)) {
@@ -35,6 +50,14 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: '尚未登入' }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`profile:${user.id}`, 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: `操作過於頻繁，請稍候 ${rate.retryAfterSec} 秒再試` },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
   }
 
   const { data: existing } = await supabase

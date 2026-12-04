@@ -1,5 +1,12 @@
 import { NextResponse } from 'next/server';
 import {
+  checkRateLimit,
+  checkSameOrigin,
+  clampString,
+  parseJsonWithLimit,
+  sanitizePainMap,
+} from '@/lib/security/guard';
+import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
@@ -61,12 +68,19 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let body: CheckinPayload;
-  try {
-    body = (await request.json()) as CheckinPayload;
-  } catch {
-    return NextResponse.json({ error: '無效的 JSON 格式' }, { status: 400 });
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: '不允許跨站請求' }, { status: 403 });
   }
+
+  const parsedBody = await parseJsonWithLimit<CheckinPayload>(request, 16 * 1024);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.error },
+      { status: parsedBody.status }
+    );
+  }
+  const body = parsedBody.data;
 
   const sleepQuality = Number(body.sleepQuality);
   const lifeStress = Number(body.lifeStress);
@@ -104,24 +118,44 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '尚未登入' }, { status: 401 });
   }
 
+  const rate = checkRateLimit(`checkin:${user.id}`, 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: `操作過於頻繁，請稍候 ${rate.retryAfterSec} 秒再試` },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
+  }
+
+  const rawHrv =
+    body.watchHrvMs !== undefined && body.watchHrvMs !== null
+      ? Number(body.watchHrvMs)
+      : null;
+  const watchHrvMs =
+    rawHrv !== null && Number.isFinite(rawHrv) && rawHrv >= 5 && rawHrv <= 300
+      ? Math.round(rawHrv)
+      : null;
+
+  const rawRhr =
+    body.restingHrBpm !== undefined && body.restingHrBpm !== null
+      ? Number(body.restingHrBpm)
+      : null;
+  const restingHrBpm =
+    rawRhr !== null && Number.isFinite(rawRhr) && rawRhr >= 25 && rawRhr <= 220
+      ? Math.round(rawRhr)
+      : null;
+
   const { data, error } = await supabase
     .from('daily_checkins')
     .upsert(
       {
         user_id: user.id,
         checkin_date: checkinDate,
-        pain_map: body.painMap ?? {},
+        pain_map: sanitizePainMap(body.painMap),
         sleep_quality: sleepQuality,
         life_stress: lifeStress,
-        readiness_note: body.readinessNote?.trim() || null,
-        watch_hrv_ms:
-          body.watchHrvMs !== undefined && body.watchHrvMs !== null
-            ? Number(body.watchHrvMs)
-            : null,
-        resting_hr_bpm:
-          body.restingHrBpm !== undefined && body.restingHrBpm !== null
-            ? Number(body.restingHrBpm)
-            : null,
+        readiness_note: clampString(body.readinessNote, 500),
+        watch_hrv_ms: watchHrvMs,
+        resting_hr_bpm: restingHrBpm,
       },
       { onConflict: 'user_id,checkin_date' }
     )

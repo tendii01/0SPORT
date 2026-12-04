@@ -5,20 +5,32 @@ import {
   serializeUserAcademyVideoPrefs,
 } from '@/lib/academy/videos';
 import {
+  checkRateLimit,
+  checkSameOrigin,
+  parseJsonWithLimit,
+} from '@/lib/security/guard';
+import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
 import type { OnboardingAnswerValue, UserAcademyVideoPrefs } from '@/types';
 
 export async function POST(request: Request) {
-  let body: { videoPrefs?: Partial<UserAcademyVideoPrefs> };
-  try {
-    body = (await request.json()) as {
-      videoPrefs?: Partial<UserAcademyVideoPrefs>;
-    };
-  } catch {
-    return NextResponse.json({ error: '無效的 JSON 請求' }, { status: 400 });
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: '不允許跨站請求' }, { status: 403 });
   }
+
+  const parsedBody = await parseJsonWithLimit<{
+    videoPrefs?: Partial<UserAcademyVideoPrefs>;
+  }>(request, 32 * 1024);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.error },
+      { status: parsedBody.status }
+    );
+  }
+  const body = parsedBody.data;
 
   if (!body?.videoPrefs || typeof body.videoPrefs !== 'object') {
     return NextResponse.json({ error: '缺少影片設定資料' }, { status: 400 });
@@ -37,6 +49,14 @@ export async function POST(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: '尚未登入' }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`profile:${user.id}`, 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: `操作過於頻繁，請稍候 ${rate.retryAfterSec} 秒再試` },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
   }
 
   const { data: existing } = await supabase

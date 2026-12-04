@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import {
+  checkRateLimit,
+  checkSameOrigin,
+  clampString,
+  parseJsonWithLimit,
+} from '@/lib/security/guard';
+import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
@@ -97,12 +103,19 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let body: WorkoutPayload;
-  try {
-    body = (await request.json()) as WorkoutPayload;
-  } catch {
-    return NextResponse.json({ error: '無效的 JSON 格式' }, { status: 400 });
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: '不允許跨站請求' }, { status: 403 });
   }
+
+  const parsedBody = await parseJsonWithLimit<WorkoutPayload>(request, 16 * 1024);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.error },
+      { status: parsedBody.status }
+    );
+  }
+  const body = parsedBody.data;
 
   if (!VALID_INTENSITIES.includes(body.intensity)) {
     return NextResponse.json({ error: '無效的課表強度類型' }, { status: 400 });
@@ -139,8 +152,48 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '尚未登入' }, { status: 401 });
   }
 
+  const rate = checkRateLimit(`workouts:${user.id}`, 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: `操作過於頻繁，請稍候 ${rate.retryAfterSec} 秒再試` },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
+  }
+
   const workoutDate =
     body.workoutDate?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+
+  const safeSteps =
+    body.steps !== undefined && body.steps !== null && !Number.isNaN(Number(body.steps))
+      ? Math.min(200_000, Math.max(0, Math.round(Number(body.steps))))
+      : null;
+
+  const safeDistanceKm =
+    body.distanceKm !== undefined &&
+    body.distanceKm !== null &&
+    Number.isFinite(Number(body.distanceKm)) &&
+    Number(body.distanceKm) >= 0 &&
+    Number(body.distanceKm) <= 300
+      ? Number(body.distanceKm)
+      : null;
+
+  const safePace =
+    body.avgPaceSecPerKm !== undefined &&
+    body.avgPaceSecPerKm !== null &&
+    Number.isFinite(Number(body.avgPaceSecPerKm)) &&
+    Number(body.avgPaceSecPerKm) >= 120 &&
+    Number(body.avgPaceSecPerKm) <= 1800
+      ? Math.round(Number(body.avgPaceSecPerKm))
+      : null;
+
+  const safeHr =
+    body.avgHeartRate !== undefined &&
+    body.avgHeartRate !== null &&
+    Number.isFinite(Number(body.avgHeartRate)) &&
+    Number(body.avgHeartRate) >= 30 &&
+    Number(body.avgHeartRate) <= 230
+      ? Math.round(Number(body.avgHeartRate))
+      : null;
 
   const { data, error } = await supabase
     .from('workout_logs')
@@ -150,23 +203,11 @@ export async function POST(request: Request) {
       intensity: body.intensity,
       duration_minutes: durationMinutes,
       rpe,
-      steps:
-        body.steps !== undefined && body.steps !== null && !Number.isNaN(Number(body.steps))
-          ? Math.max(0, Math.round(Number(body.steps)))
-          : null,
-      distance_km:
-        body.distanceKm !== undefined && body.distanceKm !== null
-          ? Number(body.distanceKm)
-          : null,
-      avg_pace_sec_per_km:
-        body.avgPaceSecPerKm !== undefined && body.avgPaceSecPerKm !== null
-          ? Math.round(Number(body.avgPaceSecPerKm))
-          : null,
-      avg_heart_rate:
-        body.avgHeartRate !== undefined && body.avgHeartRate !== null
-          ? Math.round(Number(body.avgHeartRate))
-          : null,
-      notes: body.notes?.trim() || null,
+      steps: safeSteps,
+      distance_km: safeDistanceKm,
+      avg_pace_sec_per_km: safePace,
+      avg_heart_rate: safeHr,
+      notes: clampString(body.notes, 500),
     })
     .select('*')
     .single();
@@ -181,6 +222,11 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: '不允許跨站請求' }, { status: 403 });
+  }
+
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
 
@@ -199,6 +245,14 @@ export async function DELETE(request: Request) {
 
   if (!user) {
     return NextResponse.json({ error: '尚未登入' }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`workouts:${user.id}`, 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: `操作過於頻繁，請稍候 ${rate.retryAfterSec} 秒再試` },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
   }
 
   const { error } = await supabase
