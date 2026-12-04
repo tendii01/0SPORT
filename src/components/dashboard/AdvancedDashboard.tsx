@@ -18,6 +18,7 @@ import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
 import { formatPace, getIntensityLabel } from '@/lib/rules-engine/red-lines';
 import type {
   DailyCheckin,
+  RunnerSchedulePreferences,
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
@@ -32,6 +33,7 @@ interface AdvancedDashboardProps {
   onGoToCheckin: () => void;
   onGoToWorkouts: () => void;
   onOpenStravaNotice: () => void;
+  onSaveSchedulePreferences?: (prefs: RunnerSchedulePreferences) => Promise<void>;
 }
 
 const RACE_LABELS: Record<string, string> = {
@@ -57,6 +59,7 @@ export function AdvancedDashboard({
   onGoToCheckin,
   onGoToWorkouts,
   onOpenStravaNotice,
+  onSaveSchedulePreferences,
 }: AdvancedDashboardProps) {
   const persona = getPersonaConfig('advanced_runner');
   const baselineKm =
@@ -393,6 +396,7 @@ export function AdvancedDashboard({
         todayCheckin={todayCheckin}
         recentWorkouts={recentWorkouts}
         plannedIntensity={plannedIntensity}
+        onSaveSchedulePreferences={onSaveSchedulePreferences}
       />
     </div>
   );

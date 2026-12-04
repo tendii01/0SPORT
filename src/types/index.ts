@@ -195,6 +195,42 @@ export interface StarterUpgradeProgress {
   recommendedReason: string;
 }
 
+export type SpecialDateEventType = 'race' | 'blocked_rest';
+
+export interface RunnerSpecialDateEvent {
+  id: string;
+  date: string; // YYYY-MM-DD
+  type: SpecialDateEventType;
+  label: string;
+  distanceKm?: number | null;
+}
+
+export interface RunnerSchedulePreferences {
+  /** 每週固定休息日 (0=週日, 1=週一 ... 6=週六) */
+  fixedRestWeekdays: number[];
+  /** 每週偏好的長距離 LSD 日 (0..6, null 表示未指定) */
+  longRunWeekday: number | null;
+  /** 每週固定品質課表日（例如週三間歇／節奏） (0..6) */
+  qualityWeekdays: number[];
+  /** 近期路跑賽事或臨時休跑日 */
+  specialEvents: RunnerSpecialDateEvent[];
+  /** 選填：平常輕鬆跑基準配速（秒／公里，例如 345 = 5:45/km） */
+  easyPaceSecPerKm?: number | null;
+  /** 選填：目標賽事配速（秒／公里，例如 290 = 4:50/km） */
+  racePaceSecPerKm?: number | null;
+}
+
+export interface RunnerPaceZones {
+  source: 'user_both' | 'user_easy' | 'user_race' | 'recent_workouts' | 'default';
+  sourceLabel: string;
+  easy: { minSec: number; maxSec: number; label: string };
+  steady: { minSec: number; maxSec: number; label: string };
+  longRun: { minSec: number; maxSec: number; label: string };
+  tempo: { minSec: number; maxSec: number; label: string };
+  interval: { minSec: number; maxSec: number; label: string };
+  race: { minSec: number; maxSec: number; label: string };
+}
+
 export interface SevenDayPlanItem {
   dayOffset: number;
   dayLabel: string;
@@ -202,6 +238,12 @@ export interface SevenDayPlanItem {
   intensity: WorkoutIntensity;
   title: string;
   durationMinutes: number;
+  /** 進階跑者專屬：建議距離 (km) */
+  distanceKm?: number | null;
+  /** 進階跑者專屬：建議配速區間，例如 "5:35–5:55 /km" */
+  targetPace?: string | null;
+  /** 特殊排課標記，例如「固定休息日」「路跑賽事」「賽前減量」「賽後恢復」「臨時休跑」 */
+  specialTag?: string | null;
   focus: string;
   isAdjustedByRedLine: boolean;
 }

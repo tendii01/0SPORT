@@ -161,6 +161,15 @@ export function OnboardingFlow({
       }
     }
 
+    // 保留進階跑者先前設定的排課條件與配速基準，避免重新調整建檔時遺失
+    if (
+      selectedPersonaId === 'advanced_runner' &&
+      initialProfile.onboardingAnswers?.runner_schedule_prefs
+    ) {
+      normalizedAnswers.runner_schedule_prefs =
+        initialProfile.onboardingAnswers.runner_schedule_prefs;
+    }
+
     const baselineWeeklyKm =
       selectedPersonaId === 'advanced_runner'
         ? Number(normalizedAnswers.current_weekly_km ?? 40)

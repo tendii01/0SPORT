@@ -1,11 +1,19 @@
-import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
-import { buildSystemInstruction, buildUserPrompt } from '@/lib/ai/prompts';
-import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
+import { getBodyPartLabel, getPersonaConfig } from '../../config/personas.ts';
+import { buildSystemInstruction, buildUserPrompt } from './prompts.ts';
+import type { ExtendedDailyDecision } from '../rules-engine/evaluate.ts';
 import {
   INTENSITY_RANK,
   extractHighestPain,
   getIntensityLabel,
-} from '@/lib/rules-engine/red-lines';
+} from '../rules-engine/red-lines.ts';
+import {
+  computeRunnerPaceZones,
+  estimateDistanceKm,
+  estimateDurationFromDistance,
+  getDateScheduleConstraint,
+  getPaceZoneForIntensity,
+  readRunnerSchedulePreferences,
+} from '../schedule/preferences.ts';
 import type {
   AiCoachReview,
   DailyCheckin,
@@ -13,7 +21,7 @@ import type {
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
-} from '@/types';
+} from '../../types/index.ts';
 
 const GEMINI_ATTEMPTS: { model: string; disableThinking: boolean }[] = [
   { model: 'gemini-3.8-flash', disableThinking: false },
@@ -169,19 +177,22 @@ function stripJsonFences(text: string): string {
 
 /**
  * TypeScript 安全後驗證夾鉗（雙層 AI 防線）
- * 即使生成式 AI 偶發幻覺，此函式保證 7 天課表絕不違反任何族群安全紅線。
+ * 即使生成式 AI 偶發幻覺，此函式保證 7 天課表絕不違反任何族群安全紅線與排課硬性條件，
+ * 並為進階跑者補齊精準的距離 (km) 與配速區間 (/km)。
  */
-function clampSevenDayPlan(
+export function clampSevenDayPlan(
   items: SevenDayPlanItem[],
   profile: UserProfile,
   decision: ExtendedDailyDecision,
-  dates: { dayOffset: number; dayLabel: string; date: string }[]
+  dates: Next7DayDate[],
+  recentWorkouts: WorkoutLog[] = []
 ): SevenDayPlanItem[] {
   const persona = getPersonaConfig(profile.personaId);
   const isYoga = profile.personaId === 'yoga_mindful';
   const isWalking = profile.personaId === 'brisk_walking';
   const isSlowJog = profile.personaId === 'slow_jogging';
   const isStarter = profile.personaId === 'wellness_starter';
+  const isAdvanced = profile.personaId === 'advanced_runner';
   const runnerStage = String(
     profile.onboardingAnswers.runner_stage ?? 'pure_beginner'
   );
@@ -196,6 +207,14 @@ function clampSevenDayPlan(
     decision.currentWeek <=
       (persona.safetyRedLines.returnerNoIntervalsWeeks ?? 4);
 
+  const runnerPrefs = isAdvanced
+    ? readRunnerSchedulePreferences(profile)
+    : null;
+  const paceZones =
+    isAdvanced && runnerPrefs
+      ? computeRunnerPaceZones(profile, recentWorkouts, runnerPrefs)
+      : null;
+
   const allowedSet = isYoga
     ? YOGA_INTENSITIES
     : isWalking
@@ -206,39 +225,133 @@ function clampSevenDayPlan(
     ? STARTER_INTENSITIES
     : RUNNING_INTENSITIES;
 
-  return dates.map((d, idx) => {
+  const clamped: SevenDayPlanItem[] = dates.map((d, idx) => {
     const raw = items[idx];
     let intensity: WorkoutIntensity =
       raw && allowedSet.includes(raw.intensity)
         ? raw.intensity
-        : isYoga
-        ? idx === 0
-          ? decision.recommendedIntensity
-          : 'rest'
         : idx === 0
         ? decision.recommendedIntensity
         : 'rest';
 
-    let title = raw?.title?.trim() || getIntensityLabel(intensity, persona.ui.hideTechnicalJargon);
+    let title =
+      raw?.title?.trim() ||
+      getIntensityLabel(intensity, persona.ui.hideTechnicalJargon);
     let durationMinutes =
       typeof raw?.durationMinutes === 'number' && raw.durationMinutes >= 0
-        ? Math.min(180, Math.round(raw.durationMinutes))
+        ? Math.min(240, Math.round(raw.durationMinutes))
         : intensity === 'rest'
         ? 0
         : decision.recommendedDurationMinutes || 30;
+    let distanceKm: number | null | undefined =
+      isAdvanced && typeof raw?.distanceKm === 'number' && raw.distanceKm > 0
+        ? Math.round(raw.distanceKm * 2) / 2
+        : undefined;
+    let targetPace: string | null | undefined =
+      isAdvanced && typeof raw?.targetPace === 'string' && raw.targetPace.trim()
+        ? raw.targetPace.trim()
+        : undefined;
+    let specialTag: string | null | undefined = raw?.specialTag ?? undefined;
     let focus = raw?.focus?.trim() || '傾聽身體回饋，維持穩定節奏';
     let isAdjustedByRedLine = Boolean(raw?.isAdjustedByRedLine);
 
-    // Day 0 & Day 1 強制遵守第一層規則引擎上限
-    if (
-      (idx === 0 || (idx === 1 && decision.wasDowngraded)) &&
-      INTENSITY_RANK[intensity] > INTENSITY_RANK[decision.recommendedIntensity]
-    ) {
-      intensity = decision.recommendedIntensity;
-      title = getIntensityLabel(intensity, persona.ui.hideTechnicalJargon);
-      durationMinutes = decision.recommendedDurationMinutes;
-      focus = '依安全紅線自動降階，優先保護關節與修復';
+    const scheduleConstraint =
+      isAdvanced && runnerPrefs
+        ? getDateScheduleConstraint(d.date, d.weekday, runnerPrefs)
+        : { kind: 'none' as const };
+
+    // 進階跑者硬性排課條件（固定休息日／臨時休跑／賽事日／賽前減量／賽後恢復）
+    if (scheduleConstraint.kind === 'race' && paceZones) {
+      const raceDist = scheduleConstraint.event.distanceKm ?? 21.1;
+      intensity = raceDist <= 10 ? 'tempo' : 'long_run';
+      title = `🏆 ${scheduleConstraint.event.label}`;
+      distanceKm = raceDist;
+      targetPace = paceZones.race.label;
+      durationMinutes = estimateDurationFromDistance(raceDist, paceZones.race);
+      specialTag = '路跑賽事';
+      if (idx === 0 && decision.maxPainScore >= 4) {
+        focus = '今日有局部傷痛警訊，賽事請務必降速保守完賽或評估棄賽';
+        isAdjustedByRedLine = true;
+      } else if (!raw?.focus?.trim() || raw.intensity === 'rest') {
+        focus = '前段保守起跑不爆衝，後段依體感穩定巡航完賽';
+      }
+    } else if (scheduleConstraint.kind === 'blocked_rest') {
+      intensity = 'rest';
+      title = scheduleConstraint.event.label || '臨時休跑日';
+      durationMinutes = 0;
+      distanceKm = 0;
+      targetPace = null;
+      specialTag = '臨時休跑';
+      focus = '已依個人行程鎖定休跑，可安排 10 分鐘伸展與補眠';
+    } else if (scheduleConstraint.kind === 'post_race_rest') {
+      intensity = 'rest';
+      title = '賽後完全恢復休跑';
+      durationMinutes = 0;
+      distanceKm = 0;
+      targetPace = null;
+      specialTag = '賽後恢復';
+      focus = `「${scheduleConstraint.event.label}」隔天強制休跑，優先補水與肌肉修復`;
       isAdjustedByRedLine = true;
+    } else if (scheduleConstraint.kind === 'fixed_rest') {
+      intensity = 'rest';
+      title = '固定休息日（完全休跑）';
+      durationMinutes = 0;
+      distanceKm = 0;
+      targetPace = null;
+      specialTag = '固定休息日';
+      focus = '每週固定休跑日，專注伸展、滾筒放鬆與充足睡眠';
+    } else {
+      // 非強制休跑／賽事日時，Day 0 & Day 1 強制遵守第一層規則引擎上限
+      if (
+        (idx === 0 || (idx === 1 && decision.wasDowngraded)) &&
+        INTENSITY_RANK[intensity] > INTENSITY_RANK[decision.recommendedIntensity]
+      ) {
+        intensity = decision.recommendedIntensity;
+        title = getIntensityLabel(intensity, persona.ui.hideTechnicalJargon);
+        durationMinutes = decision.recommendedDurationMinutes;
+        distanceKm = undefined;
+        targetPace = undefined;
+        focus = '依安全紅線自動降階，優先保護關節與修復';
+        isAdjustedByRedLine = true;
+      }
+
+      // 賽前減量硬鎖：封鎖節奏／間歇／長距離，僅允許短距離輕鬆開腿或休跑
+      if (scheduleConstraint.kind === 'pre_race_taper') {
+        specialTag = '賽前減量';
+        const maxTaperMin = scheduleConstraint.daysUntil === 1 ? 25 : 35;
+        if (INTENSITY_RANK[intensity] > INTENSITY_RANK.easy) {
+          intensity = 'easy';
+          title =
+            scheduleConstraint.daysUntil === 1
+              ? '賽前開腿輕鬆跑'
+              : '賽前減量輕鬆跑';
+          durationMinutes = Math.min(durationMinutes || maxTaperMin, maxTaperMin);
+          distanceKm = undefined;
+          targetPace = undefined;
+          focus = `距「${scheduleConstraint.event.label}」剩 ${scheduleConstraint.daysUntil} 天，保留下肢彈性不耗體力`;
+          isAdjustedByRedLine = true;
+        } else if (intensity !== 'rest' && durationMinutes > maxTaperMin) {
+          durationMinutes = maxTaperMin;
+          distanceKm = undefined;
+        }
+      }
+
+      // 賽後第 2 天（長距離賽事）：限輕鬆恢復跑或休跑
+      if (scheduleConstraint.kind === 'post_race_easy') {
+        specialTag = '賽後恢復';
+        if (INTENSITY_RANK[intensity] > INTENSITY_RANK.easy) {
+          intensity = 'easy';
+          title = '賽後極輕鬆恢復跑';
+          durationMinutes = Math.min(durationMinutes || 30, 35);
+          distanceKm = undefined;
+          targetPace = undefined;
+          focus = '以極輕鬆低心率促進下肢排酸，若有緊繃可直接改休跑';
+          isAdjustedByRedLine = true;
+        } else if (intensity !== 'rest' && durationMinutes > 35) {
+          durationMinutes = 35;
+          distanceKm = undefined;
+        }
+      }
     }
 
     // 純新手前 2 週全週鎖定 <= run_walk
@@ -273,17 +386,84 @@ function clampSevenDayPlan(
       isAdjustedByRedLine = true;
     }
 
+    const finalDuration = intensity === 'rest' && !isYoga ? 0 : durationMinutes;
+
+    // 進階跑者補齊精準配速區間與距離 (km)
+    if (isAdvanced && paceZones) {
+      if (intensity === 'rest') {
+        distanceKm = 0;
+        targetPace = null;
+      } else if (scheduleConstraint.kind !== 'race') {
+        const zone = getPaceZoneForIntensity(paceZones, intensity);
+        if (zone) {
+          if (!targetPace || !/\d:\d{2}/.test(targetPace)) {
+            targetPace = zone.label;
+          }
+          if (!distanceKm || distanceKm <= 0) {
+            distanceKm = estimateDistanceKm(finalDuration, intensity, paceZones);
+          }
+        }
+      }
+    }
+
     return {
       dayOffset: d.dayOffset,
       dayLabel: d.dayLabel,
       date: d.date,
       intensity,
       title,
-      durationMinutes: intensity === 'rest' && !isYoga ? 0 : durationMinutes,
+      durationMinutes: finalDuration,
+      ...(isAdvanced
+        ? {
+            distanceKm: distanceKm ?? 0,
+            targetPace: targetPace ?? null,
+            specialTag: specialTag ?? null,
+          }
+        : {}),
       focus,
       isAdjustedByRedLine,
     };
   });
+
+  // 進階跑者：檢查 7 天課表非賽事總里程是否超出 +10% 週跑量上限，超標則自動按比例縮減
+  if (isAdvanced && paceZones && decision.maxSafeWeeklyKm) {
+    const trainingIndices = clamped
+      .map((item, idx) => ({ item, idx }))
+      .filter(
+        ({ item }) =>
+          item.intensity !== 'rest' &&
+          item.specialTag !== '路跑賽事' &&
+          (item.distanceKm ?? 0) > 0
+      );
+
+    const totalTrainingKm = trainingIndices.reduce(
+      (sum, { item }) => sum + (item.distanceKm ?? 0),
+      0
+    );
+
+    if (totalTrainingKm > decision.maxSafeWeeklyKm * 1.05 && trainingIndices.length > 0) {
+      const scale = decision.maxSafeWeeklyKm / totalTrainingKm;
+      for (const { item, idx } of trainingIndices) {
+        const zone = getPaceZoneForIntensity(paceZones, item.intensity);
+        const scaledKm = Math.max(
+          3.5,
+          Math.round((item.distanceKm ?? 0) * scale * 2) / 2
+        );
+        const scaledDuration = zone
+          ? estimateDurationFromDistance(scaledKm, zone)
+          : Math.max(20, Math.round(item.durationMinutes * scale));
+
+        clamped[idx] = {
+          ...item,
+          distanceKm: scaledKm,
+          durationMinutes: scaledDuration,
+          isAdjustedByRedLine: true,
+        };
+      }
+    }
+  }
+
+  return clamped;
 }
 
 function buildFallbackSevenDayPlan(
@@ -514,10 +694,65 @@ function buildFallbackSevenDayPlan(
     });
   }
 
-  // Advanced Runner 7-day adaptive template（嚴格對應實際星期幾，週六才排長距離、週日才排週日恢復）
+  // Advanced Runner 7-day adaptive template（嚴格對應實際星期幾與使用者排課偏好）
+  const runnerPrefs = readRunnerSchedulePreferences(profile);
+  const preferredLongRunDay = runnerPrefs.longRunWeekday ?? 6;
+  const hasExplicitQualityDays = runnerPrefs.qualityWeekdays.length > 0;
   let weekdayQualityAssigned = false;
 
   return dates.map((d, idx) => {
+    const constraint = getDateScheduleConstraint(d.date, d.weekday, runnerPrefs);
+
+    if (
+      constraint.kind === 'fixed_rest' ||
+      constraint.kind === 'blocked_rest' ||
+      constraint.kind === 'post_race_rest'
+    ) {
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: 'rest',
+        title:
+          constraint.kind === 'blocked_rest'
+            ? constraint.event.label
+            : constraint.kind === 'post_race_rest'
+            ? '賽後完全恢復休跑'
+            : '固定休息日（完全休跑）',
+        durationMinutes: 0,
+        focus: '依排課條件安排完全休跑，專注伸展與補眠',
+        isAdjustedByRedLine: constraint.kind === 'post_race_rest',
+      };
+    }
+
+    if (constraint.kind === 'race') {
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: (constraint.event.distanceKm ?? 21.1) <= 10 ? 'tempo' : 'long_run',
+        title: `🏆 ${constraint.event.label}`,
+        durationMinutes: 100,
+        distanceKm: constraint.event.distanceKm ?? 21.1,
+        focus: '前段保守起跑不爆衝，後段依體感穩定巡航',
+        isAdjustedByRedLine: false,
+      };
+    }
+
+    if (constraint.kind === 'pre_race_taper') {
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: 'easy',
+        title:
+          constraint.daysUntil === 1 ? '賽前開腿輕鬆跑' : '賽前減量輕鬆跑',
+        durationMinutes: constraint.daysUntil === 1 ? 20 : 30,
+        focus: `距賽事剩 ${constraint.daysUntil} 天，短程輕鬆活動保持彈性`,
+        isAdjustedByRedLine: true,
+      };
+    }
+
     if (idx === 0) {
       return {
         dayOffset: idx,
@@ -533,55 +768,40 @@ function buildFallbackSevenDayPlan(
       };
     }
 
-    // 週六：長距離有氧（若處於紅燈或痠痛警戒則自動降量）
-    if (d.weekday === 6) {
+    // 偏好長距離日（預設週六；若處於紅燈或痠痛警戒則自動降量）
+    if (d.weekday === preferredLongRunDay) {
       const reduced = decision.statusLevel === 'red' || decision.maxPainScore >= 4;
       return {
         dayOffset: idx,
         dayLabel: d.dayLabel,
         date: d.date,
         intensity: reduced ? 'easy' : 'long_run',
-        title: reduced ? '週末降量輕鬆跑' : '週末長距離有氧',
+        title: reduced ? '降量長距離輕鬆跑' : '長距離有氧耐力跑',
         durationMinutes: reduced ? 40 : 75,
         focus: reduced
-          ? '近期曾觸發紅線，週末先以低衝擊有氧保護關節'
-          : '嚴格守住 +10% 週跑量上限，不貪多里程',
+          ? '近期曾觸發紅線，長距離先以低衝擊有氧保護關節'
+          : '嚴格守住 +10% 週跑量上限，穩定維持有氧配速',
         isAdjustedByRedLine: reduced,
       };
     }
 
-    // 週日：完全恢復日
-    if (d.weekday === 0) {
+    // 若使用者未自訂固定休息日，預設週日與週一為恢復休跑日
+    if (
+      runnerPrefs.fixedRestWeekdays.length === 0 &&
+      (d.weekday === 0 || d.weekday === 1)
+    ) {
       return {
         dayOffset: idx,
         dayLabel: d.dayLabel,
         date: d.date,
         intensity: 'rest',
-        title: '週日完全恢復日',
+        title: d.weekday === 0 ? '週日完全恢復日' : '完全休跑／滾筒放鬆',
         durationMinutes: 0,
-        focus: '檢視本週總里程與關節回饋，補眠與滾筒放鬆',
+        focus: '針對重點盯防肌群伸展與補眠，控管總里程負荷',
         isAdjustedByRedLine: false,
       };
     }
 
-    // 週一或週五：休跑或輕鬆恢復跑
-    if (d.weekday === 1 || d.weekday === 5) {
-      const isRestDay = d.weekday === 1;
-      return {
-        dayOffset: idx,
-        dayLabel: d.dayLabel,
-        date: d.date,
-        intensity: isRestDay ? 'rest' : 'easy',
-        title: isRestDay ? '完全休跑／滾筒放鬆' : '有氧輕鬆恢復跑',
-        durationMinutes: isRestDay ? 0 : 35,
-        focus: isRestDay
-          ? '針對重點盯防肌群伸展與補眠，為新的一週蓄力'
-          : '低心率有氧堆量，控管於週跑量 +10% 紅線內',
-        isAdjustedByRedLine: false,
-      };
-    }
-
-    // 週二、週三、週四：安排一次質量節奏跑，其餘為輕鬆／穩定有氧
     if (idx === 1 && decision.wasDowngraded) {
       return {
         dayOffset: idx,
@@ -595,7 +815,13 @@ function buildFallbackSevenDayPlan(
       };
     }
 
-    if (!weekdayQualityAssigned && (d.weekday === 2 || d.weekday === 3 || d.weekday === 4)) {
+    // 固定品質課表日（或預設週二～週四排一次節奏跑）
+    const isQualityDay = hasExplicitQualityDays
+      ? runnerPrefs.qualityWeekdays.includes(d.weekday)
+      : !weekdayQualityAssigned &&
+        (d.weekday === 2 || d.weekday === 3 || d.weekday === 4);
+
+    if (isQualityDay) {
       weekdayQualityAssigned = true;
       const blockedByPain = decision.maxPainScore >= 4;
       return {
@@ -607,7 +833,7 @@ function buildFallbackSevenDayPlan(
         durationMinutes: 45,
         focus: blockedByPain
           ? '本週曾觸發傷痛紅線，暫緩質量課表'
-          : '僅在當日體感全部位 ≤ 2 分時執行',
+          : '僅在當日體感全部位 ≤ 2 分時執行，嚴守目標配速帶',
         isAdjustedByRedLine: blockedByPain,
       };
     }
@@ -617,7 +843,7 @@ function buildFallbackSevenDayPlan(
       dayLabel: d.dayLabel,
       date: d.date,
       intensity: 'easy',
-      title: '輕鬆恢復跑',
+      title: '有氧輕鬆恢復跑',
       durationMinutes: 35,
       focus: '高步頻小步幅，促進下肢循環與有氧打底',
       isAdjustedByRedLine: false,
@@ -726,7 +952,13 @@ export function buildFallbackAiReview(
   }
 
   const rawPlan = buildFallbackSevenDayPlan(profile, decision, dates);
-  const safePlan = clampSevenDayPlan(rawPlan, profile, decision, dates);
+  const safePlan = clampSevenDayPlan(
+    rawPlan,
+    profile,
+    decision,
+    dates,
+    recentWorkouts
+  );
 
   return {
     source: 'rule_engine_fallback',
@@ -862,7 +1094,8 @@ export async function generateAiCoachReview(params: {
           : fallback.sevenDayPlan,
         profile,
         decision,
-        datesNext7Days
+        datesNext7Days,
+        recentWorkouts
       );
 
       return {

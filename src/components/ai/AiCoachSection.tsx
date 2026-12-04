@@ -9,12 +9,15 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { SchedulePreferencesPanel } from '@/components/ai/SchedulePreferencesPanel';
 import { getPersonaConfig } from '@/config/personas';
 import { getTodayDateString } from '@/lib/guest-data';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
+import { SCHEDULE_PREFS_KEY } from '@/lib/schedule/preferences';
 import type {
   AiCoachReview,
   DailyCheckin,
+  RunnerSchedulePreferences,
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
@@ -25,6 +28,7 @@ interface AiCoachSectionProps {
   todayCheckin: DailyCheckin | null;
   recentWorkouts: WorkoutLog[];
   plannedIntensity?: WorkoutIntensity;
+  onSaveSchedulePreferences?: (prefs: RunnerSchedulePreferences) => Promise<void>;
 }
 
 interface CachedAiReview {
@@ -42,6 +46,7 @@ export function AiCoachSection({
   todayCheckin,
   recentWorkouts,
   plannedIntensity,
+  onSaveSchedulePreferences,
 }: AiCoachSectionProps) {
   const persona = getPersonaConfig(profile.personaId);
   const hideJargon = persona.ui.hideTechnicalJargon;
@@ -52,7 +57,7 @@ export function AiCoachSection({
   const [error, setError] = useState<string | null>(null);
   const [staleNotice, setStaleNotice] = useState(false);
 
-  // 當體感回報或訓練紀錄變動且已有復盤時，提示可重新產生最新復盤
+  // 當體感回報、訓練紀錄或排課條件變動且已有復盤時，提示可重新產生最新復盤
   const contextSignature = JSON.stringify({
     personaId: profile.personaId,
     checkinId: todayCheckin?.id ?? null,
@@ -62,6 +67,7 @@ export function AiCoachSection({
     hrv: todayCheckin?.watchHrvMs ?? null,
     workoutsCount: recentWorkouts.length,
     plannedIntensity: plannedIntensity ?? null,
+    schedulePrefs: profile.onboardingAnswers?.[SCHEDULE_PREFS_KEY] ?? null,
   });
 
   const lastGeneratedSignatureRef = useRef<string | null>(null);
@@ -222,6 +228,15 @@ export function AiCoachSection({
         )}
       </div>
 
+      {/* 進階跑者專屬：排課條件與配速基準設定面板 */}
+      {profile.personaId === 'advanced_runner' && onSaveSchedulePreferences && (
+        <SchedulePreferencesPanel
+          profile={profile}
+          recentWorkouts={recentWorkouts}
+          onSavePreferences={onSaveSchedulePreferences}
+        />
+      )}
+
       {/* Initial CTA when no review generated yet */}
       {!review && (
         <div className="space-y-3">
@@ -325,26 +340,48 @@ export function AiCoachSection({
 
           {/* 7-Day Dynamic Plan */}
           <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5">
                 <CalendarDays className="w-4 h-4 text-slate-600" />
                 <h4 className="text-xs font-bold text-slate-900">
                   未來 7 天動態課表預覽
                 </h4>
               </div>
-              <span className="text-xs text-slate-400">
-                已通過紅線安全複檢
-              </span>
+              {profile.personaId === 'advanced_runner' ? (
+                <span className="text-xs font-semibold text-indigo-700">
+                  7 天預估{' '}
+                  {Math.round(
+                    review.sevenDayPlan.reduce(
+                      (sum, item) => sum + (item.distanceKm ?? 0),
+                      0
+                    ) * 10
+                  ) / 10}{' '}
+                  km
+                </span>
+              ) : (
+                <span className="text-xs text-slate-400">
+                  已通過紅線安全複檢
+                </span>
+              )}
             </div>
 
             <div className="space-y-2">
               {review.sevenDayPlan.map((day) => {
                 const isRest = day.intensity === 'rest';
+                const isRace = day.specialTag === '路跑賽事';
+                const hasDistanceOrPace =
+                  profile.personaId === 'advanced_runner' &&
+                  !isRest &&
+                  (Boolean(day.distanceKm && day.distanceKm > 0) ||
+                    Boolean(day.targetPace));
+
                 return (
                   <div
                     key={day.date}
                     className={`rounded-2xl border p-3 transition ${
-                      day.isAdjustedByRedLine
+                      isRace
+                        ? 'bg-amber-50/70 border-amber-300'
+                        : day.isAdjustedByRedLine
                         ? 'bg-amber-50/50 border-amber-200'
                         : isRest
                         ? 'bg-slate-50/70 border-slate-200/70'
@@ -363,26 +400,62 @@ export function AiCoachSection({
 
                       <span
                         className={`rounded-full border px-2 py-0.5 text-xs font-semibold shrink-0 ${
-                          isRest
+                          isRace
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : isRest
                             ? 'bg-slate-100 text-slate-500 border-slate-200'
                             : badgeBg
                         }`}
                       >
-                        {day.durationMinutes > 0
+                        {hasDistanceOrPace && day.distanceKm
+                          ? `${day.distanceKm} km`
+                          : day.durationMinutes > 0
                           ? `${day.durationMinutes} 分`
                           : getIntensityLabel(day.intensity, hideJargon).slice(0, 4)}
                       </span>
                     </div>
 
-                    <div className="mt-1 flex items-center justify-between gap-2">
+                    {/* 進階跑者：清楚列出建議配速區間與預估時間 */}
+                    {hasDistanceOrPace && (
+                      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-xs">
+                        {day.targetPace && (
+                          <span className="rounded-lg bg-indigo-50 border border-indigo-100 px-2 py-0.5 font-semibold text-indigo-800">
+                            配速 {day.targetPace}
+                          </span>
+                        )}
+                        {day.durationMinutes > 0 && (
+                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+                            約 {day.durationMinutes} 分
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
                       <p className="text-xs text-slate-600 leading-relaxed">
                         {day.focus}
                       </p>
-                      {day.isAdjustedByRedLine && (
-                        <span className="rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-xs font-bold shrink-0">
-                          紅線保護調整
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {day.specialTag && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                              isRace
+                                ? 'bg-amber-200/80 text-amber-950'
+                                : day.specialTag === '賽前減量' ||
+                                  day.specialTag === '賽後恢復'
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-slate-200/80 text-slate-700'
+                            }`}
+                          >
+                            {day.specialTag}
+                          </span>
+                        )}
+                        {day.isAdjustedByRedLine && (
+                          <span className="rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-xs font-bold">
+                            紅線保護調整
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

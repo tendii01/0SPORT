@@ -35,10 +35,15 @@ import {
 } from '@/lib/guest-data';
 import { updateClientGuestProfile } from '@/lib/mock-auth';
 import { evaluateDailyDecision } from '@/lib/rules-engine/evaluate';
+import {
+  SCHEDULE_PREFS_KEY,
+  serializeRunnerSchedulePreferences,
+} from '@/lib/schedule/preferences';
 import type {
   DailyCheckin,
   OnboardingAnswerValue,
   PersonaId,
+  RunnerSchedulePreferences,
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
@@ -218,6 +223,43 @@ export function DashboardClient({
     router.refresh();
   };
 
+  // 進階跑者儲存排課條件與配速基準（存入 profiles.onboarding_answers，免資料庫遷移）
+  const handleSaveSchedulePreferences = async (
+    prefs: RunnerSchedulePreferences
+  ) => {
+    const serialized = serializeRunnerSchedulePreferences(prefs);
+
+    if (isGuest) {
+      const updated = updateClientGuestProfile({
+        onboardingAnswers: {
+          ...profile.onboardingAnswers,
+          [SCHEDULE_PREFS_KEY]: serialized,
+        },
+      });
+      setProfile(updated);
+      return;
+    }
+
+    const res = await fetch('/api/profile/preferences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferences: prefs }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || '儲存排課條件失敗，請稍後再試');
+    }
+
+    setProfile((prev) => ({
+      ...prev,
+      onboardingAnswers: data.onboardingAnswers ?? {
+        ...prev.onboardingAnswers,
+        [SCHEDULE_PREFS_KEY]: serialized,
+      },
+    }));
+  };
+
   // 訪客模式下提供一鍵切換三大族群預覽
   const handleQuickSwitchGuestPersona = (targetId: PersonaId) => {
     if (!isGuest || targetId === profile.personaId) return;
@@ -366,6 +408,7 @@ export function DashboardClient({
               setWorkoutEntryMode('import');
               setActiveTab('workouts');
             }}
+            onSaveSchedulePreferences={handleSaveSchedulePreferences}
           />
         ))}
 
