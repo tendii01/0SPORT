@@ -2,6 +2,11 @@ import type { BodyPart, WorkoutIntensity, WorkoutLog } from '@/types';
 
 export const INTENSITY_LABELS: Record<WorkoutIntensity, string> = {
   rest: '完全休跑／舒緩伸展',
+  walk_easy: '輕鬆散步舒壓',
+  walk_brisk: '規律平地健走',
+  walk_power: '快步／微坡健走',
+  slow_jog_interval: '超慢跑＋踏步交替',
+  slow_jog: '180 步頻節拍超慢跑',
   run_walk: '跑走交替',
   easy: '輕鬆跑',
   steady: '穩定有氧跑',
@@ -14,7 +19,12 @@ export const INTENSITY_LABELS: Record<WorkoutIntensity, string> = {
 };
 
 export const INTENSITY_LABELS_BEGINNER: Record<WorkoutIntensity, string> = {
-  rest: '安心休息或純呼吸放鬆',
+  rest: '安心休息或輕柔伸展',
+  walk_easy: '輕鬆散步舒壓',
+  walk_brisk: '規律平地健走',
+  walk_power: '快步／微坡健走',
+  slow_jog_interval: '超慢跑＋踏步交替',
+  slow_jog: '180 步頻節拍超慢跑',
   run_walk: '跑走交替',
   easy: '無壓輕鬆慢跑',
   steady: '穩定慢跑',
@@ -28,10 +38,15 @@ export const INTENSITY_LABELS_BEGINNER: Record<WorkoutIntensity, string> = {
 
 export const INTENSITY_RANK: Record<WorkoutIntensity, number> = {
   rest: 0,
+  walk_easy: 1,
+  slow_jog_interval: 1,
   run_walk: 1,
   yoga_restorative: 1,
+  walk_brisk: 2,
+  slow_jog: 2,
   easy: 2,
   yoga_hatha: 2,
+  walk_power: 3,
   steady: 3,
   long_run: 4,
   yoga_flow: 4,
@@ -104,12 +119,14 @@ export function calculateCurrentWeekStats(
   weeklyDistanceKm: number;
   weeklySessionCount: number;
   weeklyDurationMinutes: number;
+  weeklySteps: number;
 } {
   const { weekStart, weekEnd } = getCurrentWeekDateBounds(referenceDate);
 
   let weeklyDistanceKm = 0;
   let weeklySessionCount = 0;
   let weeklyDurationMinutes = 0;
+  let weeklySteps = 0;
 
   for (const w of workouts) {
     const d = w.workoutDate.slice(0, 10);
@@ -121,6 +138,9 @@ export function calculateCurrentWeekStats(
       if (typeof w.distanceKm === 'number' && !Number.isNaN(w.distanceKm)) {
         weeklyDistanceKm += w.distanceKm;
       }
+      if (typeof w.steps === 'number' && !Number.isNaN(w.steps)) {
+        weeklySteps += w.steps;
+      }
     }
   }
 
@@ -128,6 +148,7 @@ export function calculateCurrentWeekStats(
     weeklyDistanceKm: Math.round(weeklyDistanceKm * 10) / 10,
     weeklySessionCount,
     weeklyDurationMinutes,
+    weeklySteps,
   };
 }
 

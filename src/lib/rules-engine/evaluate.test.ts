@@ -356,3 +356,137 @@ test('紅線 8（進階跑者）：清晨 HRV 偏低 (39 ms) 時自動將高強�
     )
   );
 });
+
+test('紅線 9（超慢跑族）：前次 RPE >= 7 觸發不喘紅線，自動降階為超慢跑＋踏步交替', () => {
+  const profile = makeProfile({
+    personaId: 'slow_jogging',
+    onboardingAnswers: {
+      slow_jog_stage: 'regular_slow_jogger',
+      slow_jog_surface: 'indoor_shoes',
+      comfort_duration: 25,
+    },
+  });
+
+  const workouts: WorkoutLog[] = [
+    {
+      id: 'w-sj-hard',
+      userId: 'test-user',
+      workoutDate: '2026-12-02',
+      intensity: 'slow_jog',
+      durationMinutes: 25,
+      rpe: 8, // 跑太喘超過不喘紅線
+    },
+  ];
+
+  const decision = evaluateDailyDecision({
+    profile,
+    todayCheckin: null,
+    recentWorkouts: workouts,
+    plannedIntensity: 'slow_jog',
+    referenceDate: REF_DATE,
+  });
+
+  assert.equal(decision.recommendedIntensity, 'slow_jog_interval');
+  assert.equal(decision.wasDowngraded, true);
+  assert.ok(
+    decision.triggeredRedLines.some(
+      (r) => r.ruleId === 'slow_jog_no_panting_rpe_guard'
+    )
+  );
+});
+
+test('紅線 10（超慢跑族）：足底筋膜痠痛 >= 4 分時強制休養保護', () => {
+  const profile = makeProfile({
+    personaId: 'slow_jogging',
+    onboardingAnswers: {
+      slow_jog_stage: 'new_slow_jogger',
+      slow_jog_surface: 'indoor_barefoot',
+      comfort_duration: 20,
+    },
+  });
+
+  const checkin: DailyCheckin = {
+    id: 'c-plantar',
+    userId: 'test-user',
+    checkinDate: '2026-12-03',
+    painMap: { plantar: 4 },
+    sleepQuality: 4,
+    lifeStress: 2,
+  };
+
+  const decision = evaluateDailyDecision({
+    profile,
+    todayCheckin: checkin,
+    recentWorkouts: [],
+    referenceDate: REF_DATE,
+  });
+
+  assert.equal(decision.recommendedIntensity, 'rest');
+  assert.equal(decision.statusLevel, 'red');
+  assert.ok(
+    decision.triggeredRedLines.some(
+      (r) => r.ruleId === 'slow_jog_forefoot_protection'
+    )
+  );
+});
+
+test('紅線 11（健走族）：新手前 2 週封鎖快步爬坡並限制單次 <= 40 分鐘', () => {
+  const profile = makeProfile({
+    personaId: 'brisk_walking',
+    onboardingAnswers: {
+      walk_stage: 'new_walker',
+      comfort_duration: 50,
+    },
+    planStartDate: '2026-12-01',
+  });
+
+  const decision = evaluateDailyDecision({
+    profile,
+    todayCheckin: null,
+    recentWorkouts: [],
+    plannedIntensity: 'walk_power',
+    plannedDurationMinutes: 50,
+    referenceDate: REF_DATE,
+  });
+
+  assert.equal(decision.recommendedIntensity, 'walk_brisk');
+  assert.equal(decision.recommendedDurationMinutes, 40);
+  assert.ok(
+    decision.triggeredRedLines.some(
+      (r) => r.ruleId === 'walking_initial_protection'
+    )
+  );
+});
+
+test('紅線 12（運動新手）：累積 6 次無痛練習且近期平均 RPE <= 6 時解鎖升級資格', () => {
+  const profile = makeProfile({
+    personaId: 'wellness_starter',
+    onboardingAnswers: {
+      starter_preference: 'indoor_tv',
+      weekly_days: '3',
+      comfort_duration: 15,
+      past_discomfort: ['none'],
+    },
+  });
+
+  const sixWorkouts: WorkoutLog[] = Array.from({ length: 6 }).map((_, idx) => ({
+    id: `ws-${idx}`,
+    userId: 'test-user',
+    workoutDate: `2026-11-${String(20 + idx).padStart(2, '0')}`,
+    intensity: 'slow_jog_interval',
+    durationMinutes: 15,
+    rpe: 4,
+  }));
+
+  const decision = evaluateDailyDecision({
+    profile,
+    todayCheckin: null,
+    recentWorkouts: sixWorkouts,
+    referenceDate: REF_DATE,
+  });
+
+  assert.ok(decision.starterUpgrade);
+  assert.equal(decision.starterUpgrade?.completedSessions, 6);
+  assert.equal(decision.starterUpgrade?.isEligible, true);
+  assert.equal(decision.starterUpgrade?.recommendedTarget, 'slow_jogging');
+});

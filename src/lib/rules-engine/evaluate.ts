@@ -10,6 +10,7 @@ import type {
   DailyCheckin,
   DailyDecision,
   RedLineViolation,
+  StarterUpgradeProgress,
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
@@ -19,11 +20,8 @@ export interface EvaluateDecisionInput {
   profile: UserProfile;
   todayCheckin: DailyCheckin | null;
   recentWorkouts: WorkoutLog[];
-  /** 原定明日（或今日）課表強度；若未提供則依族群自動給定基準課表 */
   plannedIntensity?: WorkoutIntensity;
-  /** 原定課表時長（分鐘） */
   plannedDurationMinutes?: number;
-  /** 進階跑者原定明日課表距離（km），用於試算是否超過 +10% 紅線 */
   plannedDistanceKm?: number;
   referenceDate?: Date;
 }
@@ -36,8 +34,10 @@ export interface ExtendedDailyDecision extends DailyDecision {
   weeklyDistanceKm: number;
   maxSafeWeeklyKm: number | null;
   weeklySessionCount: number;
+  weeklySteps: number;
   maxPainScore: number;
   hrvOverriddenByPain: boolean;
+  starterUpgrade?: StarterUpgradeProgress;
 }
 
 function lowerIntensity(
@@ -48,11 +48,92 @@ function lowerIntensity(
 }
 
 /**
+ * 計算「想動一動・運動新手 (wellness_starter)」的推薦入門路徑與升級進度（6 次無痛練習 + 近期平均 RPE <= 6 + 今日無傷痛紅線）
+ */
+export function evaluateStarterUpgradeProgress(
+  profile: UserProfile,
+  recentWorkouts: WorkoutLog[],
+  maxPainScore: number
+): StarterUpgradeProgress {
+  const pref = String(profile.onboardingAnswers.starter_preference ?? 'both');
+  const pastDiscomfort = Array.isArray(profile.onboardingAnswers.past_discomfort)
+    ? (profile.onboardingAnswers.past_discomfort as string[])
+    : [];
+
+  const hasJointSensitivity =
+    pastDiscomfort.includes('knee') ||
+    pastDiscomfort.includes('plantar') ||
+    pastDiscomfort.includes('achilles');
+
+  const activeWorkouts = recentWorkouts.filter(
+    (w) => w.intensity !== 'rest' && w.durationMinutes > 0
+  );
+  const completedSessions = activeWorkouts.length;
+  const targetSessions = 6;
+
+  const lastThree = activeWorkouts.slice(0, 3);
+  const recentAvgRpe =
+    lastThree.length > 0
+      ? Math.round(
+          (lastThree.reduce((sum, w) => sum + w.rpe, 0) / lastThree.length) * 10
+        ) / 10
+      : null;
+
+  const rpeComfortable = recentAvgRpe === null ? true : recentAvgRpe <= 6;
+  const painFreeToday = maxPainScore < 4;
+
+  // 若近期有記錄偏好，優先參考實際最常做的運動；否則依建檔偏好與關節敏感度推薦
+  const slowJogCount = activeWorkouts.filter(
+    (w) => w.intensity === 'slow_jog' || w.intensity === 'slow_jog_interval'
+  ).length;
+  const walkCount = activeWorkouts.filter(
+    (w) =>
+      w.intensity === 'walk_easy' ||
+      w.intensity === 'walk_brisk' ||
+      w.intensity === 'walk_power'
+  ).length;
+
+  let recommendedTarget: 'brisk_walking' | 'slow_jogging' = 'brisk_walking';
+  let recommendedReason =
+    '零騰空低衝擊、對膝蓋與足底最溫和，適合先穩健建立日常活動習慣。';
+
+  if (slowJogCount > walkCount && !hasJointSensitivity) {
+    recommendedTarget = 'slow_jogging';
+    recommendedReason =
+      '你近期最常練超慢跑且節奏穩定，升級為「超慢跑族」可解鎖專屬 180 步頻與護足課表！';
+  } else if (walkCount > slowJogCount) {
+    recommendedTarget = 'brisk_walking';
+    recommendedReason =
+      '你近期以健走為主且累積穩定，升級為「健走族」可追蹤步數目標與專屬健走進度！';
+  } else if (pref === 'indoor_tv' && !hasJointSensitivity) {
+    recommendedTarget = 'slow_jogging';
+    recommendedReason =
+      '你在室內就能跟著 180 節拍器輕鬆起步，不需出門、不喘不累最容易持續！';
+  } else if (hasJointSensitivity) {
+    recommendedTarget = 'brisk_walking';
+    recommendedReason =
+      '考量你有膝蓋或足底敏感紀錄，先從零騰空的「健走」入門最安全護關節。';
+  } else if (pref === 'both') {
+    recommendedTarget = 'slow_jogging';
+    recommendedReason =
+      '室內超慢跑搭配戶外健走彈性最高，建議先從超慢跑＋踏步交替輕鬆感受節奏。';
+  }
+
+  return {
+    completedSessions,
+    targetSessions,
+    recentAvgRpe,
+    rpeComfortable,
+    painFreeToday,
+    isEligible:
+      completedSessions >= targetSessions && rpeComfortable && painFreeToday,
+    recommendedTarget,
+    recommendedReason,
+  };
+}
+
+/**
  * 第一層確定性安全紅線規則引擎（Pure TypeScript，無副作用）
- * -----------------------------------------------------------------
- * 所有結果皆為不可妥協之硬性安全護欄；Phase 3 的 Gemini API 僅能在
- * 本引擎輸出的 `recommendedIntensity` 與 `recommendedDurationMinutes`
- * 範圍內進行語氣潤飾與個人化復盤建議。
  */
 export function evaluateDailyDecision(
   input: EvaluateDecisionInput
@@ -62,10 +143,21 @@ export function evaluateDailyDecision(
   const persona = getPersonaConfig(profile.personaId);
   const redLines = persona.safetyRedLines;
   const hideJargon = persona.ui.hideTechnicalJargon;
+
   const isYoga = profile.personaId === 'yoga_mindful';
+  const isWalking = profile.personaId === 'brisk_walking';
+  const isSlowJog = profile.personaId === 'slow_jogging';
+  const isStarter = profile.personaId === 'wellness_starter';
 
   const currentWeek = getWeeksSinceStart(profile.planStartDate, referenceDate);
   const weekStats = calculateCurrentWeekStats(recentWorkouts, referenceDate);
+  const { maxScore: maxPainScore, alertParts } = extractHighestPain(
+    todayCheckin?.painMap
+  );
+
+  const starterUpgrade = isStarter
+    ? evaluateStarterUpgradeProgress(profile, recentWorkouts, maxPainScore)
+    : undefined;
 
   const runnerStage = String(
     profile.onboardingAnswers.runner_stage ?? 'pure_beginner'
@@ -74,13 +166,33 @@ export function evaluateDailyDecision(
     profile.onboardingAnswers.preferred_yoga_style ?? 'yoga_hatha'
   ) || 'yoga_hatha') as WorkoutIntensity;
 
+  const defaultComfort = isYoga
+    ? 60
+    : isWalking
+    ? 35
+    : isSlowJog
+    ? 20
+    : isStarter
+    ? 15
+    : 25;
   const comfortDuration = Number(
-    profile.onboardingAnswers.comfort_duration ?? (isYoga ? 60 : 25)
+    profile.onboardingAnswers.comfort_duration ?? defaultComfort
   );
 
   // 預設原定課表強度與時長
   const defaultPlannedIntensity: WorkoutIntensity = isYoga
     ? preferredYogaStyle
+    : isWalking
+    ? 'walk_brisk'
+    : isSlowJog
+    ? String(profile.onboardingAnswers.slow_jog_stage ?? 'new_slow_jogger') ===
+      'new_slow_jogger' && currentWeek <= 2
+      ? 'slow_jog_interval'
+      : 'slow_jog'
+    : isStarter
+    ? starterUpgrade?.recommendedTarget === 'slow_jogging'
+      ? 'slow_jog_interval'
+      : 'walk_brisk'
     : profile.personaId === 'beginner_returner'
     ? runnerStage === 'pure_beginner'
       ? 'run_walk'
@@ -143,6 +255,78 @@ export function evaluateDailyDecision(
   }
 
   // =========================================================================
+  // 紅線 2b：健走族／超慢跑族／運動新手 前 2 週防過量與「不喘紅線」
+  // =========================================================================
+  if (isWalking || isSlowJog || isStarter) {
+    const protectionWeeks = redLines.initialProtectionWeeks ?? 2;
+    const maxInitMins = redLines.initialWeeksMaxDurationMinutes;
+    const isNewbieStage =
+      isStarter ||
+      (isWalking &&
+        String(profile.onboardingAnswers.walk_stage ?? 'new_walker') ===
+          'new_walker') ||
+      (isSlowJog &&
+        String(profile.onboardingAnswers.slow_jog_stage ?? 'new_slow_jogger') ===
+          'new_slow_jogger');
+
+    if (isNewbieStage && currentWeek <= protectionWeeks && maxInitMins) {
+      if (isWalking && recommendedIntensity === 'walk_power') {
+        recommendedIntensity = 'walk_brisk';
+        triggeredRedLines.push({
+          ruleId: 'walking_initial_protection',
+          severity: 'downgrade',
+          title: '健走新手前 2 週防足底過勞保護',
+          reason: `目前為第 ${currentWeek} 週，一開始就快步或爬坡易引發足底筋膜與膝蓋發炎。`,
+          actionTaken: `先以「規律平地健走」為主，單次控制在 ${maxInitMins} 分鐘以內。`,
+        });
+      }
+      if (recommendedDurationMinutes > maxInitMins) {
+        recommendedDurationMinutes = maxInitMins;
+        triggeredRedLines.push({
+          ruleId: isSlowJog
+            ? 'slow_jog_initial_duration_cap'
+            : isStarter
+            ? 'starter_initial_duration_cap'
+            : 'walking_initial_duration_cap',
+          severity: 'warning',
+          title: `入門前 ${protectionWeeks} 週單次時長保護（≤ ${maxInitMins} 分鐘）`,
+          reason: isSlowJog
+            ? '超慢跑常因邊看電視不知不覺跑太久，初期超過 30 分鐘容易引發足底或小腿緊繃。'
+            : '入門階段先讓關節與足底適應，拆成早晚分段累積更安全有效。',
+          actionTaken: `已貼心將今日單次上限調整為 ${maxInitMins} 分鐘。`,
+        });
+      }
+    }
+
+    // 超慢跑 & 運動新手「不喘紅線」：前次紀錄 RPE >= 7 代表跑太快或太勉強
+    const latestActive = recentWorkouts.find(
+      (w) => w.intensity !== 'rest' && w.durationMinutes > 0
+    );
+    if (
+      (isSlowJog || isStarter) &&
+      latestActive &&
+      latestActive.rpe >= 7 &&
+      recommendedIntensity !== 'rest'
+    ) {
+      if (isSlowJog || recommendedIntensity === 'slow_jog') {
+        recommendedIntensity = 'slow_jog_interval';
+      } else {
+        recommendedIntensity = 'walk_easy';
+      }
+      recommendedDurationMinutes = Math.min(recommendedDurationMinutes, 20);
+      triggeredRedLines.push({
+        ruleId: 'slow_jog_no_panting_rpe_guard',
+        severity: 'downgrade',
+        title: '「不喘紅線」啟動（前次體感偏累）',
+        reason: `你上一次紀錄的喘累程度達 ${latestActive.rpe}/10，已超過「微笑步速・能輕鬆聊天」的理想區間 (3–5 分)。`,
+        actionTaken: isSlowJog
+          ? '今日改為「超慢跑 5 分＋原地踏步 1 分交替（上限 20 分鐘）」，放慢步幅找回輕鬆感。'
+          : '今日改為「輕鬆散步舒壓（20 分鐘內）」，不求快、不勉強！',
+      });
+    }
+  }
+
+  // =========================================================================
   // 紅線 3：進階跑者週跑量增幅不可超過 10%
   // =========================================================================
   let maxSafeWeeklyKm: number | null = null;
@@ -193,11 +377,8 @@ export function evaluateDailyDecision(
   }
 
   // =========================================================================
-  // 紅線 4（核心定位）：任一部位痠痛 >= 4 分強制降階或休跑（含瑜珈手腕／下背保護）
+  // 紅線 4（核心定位）：任一部位痠痛 >= 4 分強制降階或休養
   // =========================================================================
-  const { maxScore: maxPainScore, alertParts } = extractHighestPain(
-    todayCheckin?.painMap
-  );
   const painThreshold = redLines.painDowngradeThreshold;
   const highPainParts = alertParts.filter((item) => item.score >= painThreshold);
   const watchHrv = todayCheckin?.watchHrvMs ?? null;
@@ -247,6 +428,59 @@ export function evaluateDailyDecision(
             ? '系統已改為「15 分鐘純呼吸靜坐或完全休息」，讓緊繃關節先充分放鬆。'
             : `系統已封鎖流瑜珈／負重撐體，降階為「修復／陰瑜珈（無手腕撐地，約 ${recommendedDurationMinutes} 分鐘）」。`,
       });
+    } else if (isSlowJog) {
+      const hitForefootTrio = highPainParts.some((p) =>
+        ['plantar', 'achilles', 'calf'].includes(p.part)
+      );
+      const isBarefoot =
+        String(profile.onboardingAnswers.slow_jog_surface ?? '') ===
+        'indoor_barefoot';
+
+      recommendedIntensity = 'rest';
+      recommendedDurationMinutes = 0;
+
+      triggeredRedLines.push({
+        ruleId: hitForefootTrio
+          ? 'slow_jog_forefoot_protection'
+          : 'local_pain_override_hrv',
+        severity: 'block',
+        title: hitForefootTrio
+          ? '超慢跑護足紅線（足底／阿基里斯腱／小腿）'
+          : `局部不適 ≥ ${painThreshold} 分休養保護`,
+        reason: hitForefootTrio
+          ? `回報部位 ${partSummary} 已達警戒值。超慢跑若墊腳尖過高${
+              isBarefoot ? '加上赤腳或墊子偏薄' : ''
+            }，極易引起足底筋膜或阿基里斯腱發炎。`
+          : `回報部位 ${partSummary} 已達警戒值，應先停跑讓關節恢復。`,
+        actionTaken:
+          '系統已強制切換為「安心休息與小腿／足底伸展」，建議下次改穿緩震運動鞋或加厚瑜珈墊並減少踮腳高度。',
+      });
+    } else if (isWalking || isStarter) {
+      const hitKneeOrPlantar = highPainParts.some(
+        (p) => p.part === 'knee' || p.part === 'plantar'
+      );
+      if (maxPainScore >= 5 || hitKneeOrPlantar || isStarter) {
+        recommendedIntensity = 'rest';
+        recommendedDurationMinutes = 0;
+      } else {
+        recommendedIntensity = 'walk_easy';
+        recommendedDurationMinutes = 15;
+      }
+
+      triggeredRedLines.push({
+        ruleId: hitKneeOrPlantar
+          ? 'walking_joint_protection'
+          : 'local_pain_override_hrv',
+        severity: recommendedIntensity === 'rest' ? 'block' : 'downgrade',
+        title: hitKneeOrPlantar
+          ? '膝蓋／足底關節安全紅線觸發'
+          : `局部不適 ≥ ${painThreshold} 分降階保護`,
+        reason: `回報部位 ${partSummary} 達警戒值，繼續快走或負重容易加劇發炎。`,
+        actionTaken:
+          recommendedIntensity === 'rest'
+            ? '系統已改為「今日安心休養＋輕柔伸展」，先冰敷或泡溫水放鬆。'
+            : '系統已降階為「15 分鐘緩步散步」，不追求步數與速度。',
+      });
     } else {
       if (maxPainScore >= 5 || profile.personaId === 'beginner_returner') {
         recommendedIntensity = 'rest';
@@ -270,7 +504,7 @@ export function evaluateDailyDecision(
       const actionText =
         recommendedIntensity === 'rest'
           ? '系統已強制將課表改為「完全休跑／舒緩伸展」，請優先冰敷或觀察不適變化。'
-          : `系統已無視手錶數據，強制將明日課表降階為「${getIntensityLabel(
+          : `系統已無視手錶數據，強制將課表降階為「${getIntensityLabel(
               recommendedIntensity,
               hideJargon
             )}（上限 ${recommendedDurationMinutes} 分鐘）」。`;
@@ -286,7 +520,7 @@ export function evaluateDailyDecision(
   }
 
   // =========================================================================
-  // 紅線 5：生活高壓 + 睡眠不足複合負荷保護（補足手錶盲區）
+  // 紅線 5：生活高壓 + 睡眠不足複合負荷保護
   // =========================================================================
   if (
     todayCheckin &&
@@ -307,6 +541,23 @@ export function evaluateDailyDecision(
             '已自動將練習切換為「修復／陰瑜珈與深層呼吸」，幫身體切換回副交感修復模式。',
         });
       }
+    } else if (isWalking || isSlowJog || isStarter) {
+      recommendedDurationMinutes = Math.max(
+        10,
+        Math.round(recommendedDurationMinutes * 0.8)
+      );
+      if (isWalking) recommendedIntensity = 'walk_easy';
+      if (isSlowJog) recommendedIntensity = 'slow_jog_interval';
+      triggeredRedLines.push({
+        ruleId: 'lifestyle_stress_sleep_guard',
+        severity: 'warning',
+        title: '高壓 × 缺眠・輕鬆減量舒壓',
+        reason: `昨晚睡眠僅 ${todayCheckin.sleepQuality}/5 且今日壓力 ${todayCheckin.lifeStress}/5，不宜再給身體過多負擔。`,
+        actionTaken: `已貼心縮短為 ${recommendedDurationMinutes} 分鐘「${getIntensityLabel(
+          recommendedIntensity,
+          true
+        )}」，動一動紓壓就好。`,
+      });
     } else if (INTENSITY_RANK[recommendedIntensity] > INTENSITY_RANK.easy) {
       recommendedIntensity = 'easy';
       recommendedDurationMinutes = Math.min(recommendedDurationMinutes, 35);
@@ -333,7 +584,7 @@ export function evaluateDailyDecision(
   }
 
   // =========================================================================
-  // 紅線 5b（進階跑者）：手錶 HRV 偏低 (< 45 ms) 或連續兩日高強度保護（Hard/Easy 原則）
+  // 紅線 5b（進階跑者）：手錶 HRV 偏低 (< 45 ms) 或連續兩日高強度保護
   // =========================================================================
   if (
     profile.personaId === 'advanced_runner' &&
@@ -342,7 +593,6 @@ export function evaluateDailyDecision(
       recommendedIntensity === 'tempo' ||
       recommendedIntensity === 'long_run')
   ) {
-    // 檢查昨日或今日是否剛完成高強度課表
     const refMs = new Date(
       referenceDate.getFullYear(),
       referenceDate.getMonth(),
@@ -406,27 +656,43 @@ export function evaluateDailyDecision(
   if (statusLevel === 'red') {
     headline = isYoga
       ? '已啟動關節保護：建議改為純呼吸休息'
+      : isSlowJog || isWalking || isStarter
+      ? '已啟動護關節保護：今天先安心休養'
       : '已啟動防傷保護：強制降階／休跑';
     subtext = triggeredRedLines[0]?.actionTaken ?? '請優先讓身體恢復。';
   } else if (statusLevel === 'amber') {
     headline = isYoga
       ? '安全護欄微調：切換為溫和修復瑜珈'
+      : isSlowJog || isWalking || isStarter
+      ? '安全紅線微調：以更輕鬆的節奏完成'
       : '安全紅線微調：建議降階執行';
     subtext = triggeredRedLines[0]?.actionTaken ?? '已依今日狀態調降負荷。';
   } else if (!todayCheckin) {
     headline = isYoga
       ? '尚未回報今日體感，先維持溫和練習節奏'
+      : isSlowJog
+      ? '準備好 180 步頻，用不喘的微笑步速輕鬆動！'
+      : isWalking
+      ? '今天也用輕鬆步伐，平安累積健康活力！'
+      : isStarter
+      ? '不用勉強，花 15 分鐘無痛動起來就很棒！'
       : hideJargon
       ? '尚未填寫今日體感，先以安全基礎課表為主'
       : '等待今日 10 秒體感回報以完成雙層校驗';
     subtext = isYoga
       ? '花 10 秒標記手腕、下背與睡眠狀態，AI 會為你調整最適合的瑜珈強度。'
       : hideJargon
-      ? '花 10 秒告訴我們身體感覺，系統會即時調整今天該跑還是該休。'
-      : '完成局部痠痛與睡眠／壓力回報後，規則引擎將立即檢核明日課表是否需降階。';
+      ? '花 10 秒告訴我們身體感覺，系統會幫你把關今天要動多久或先休息。'
+      : '完成局部痠痛與睡眠／壓力回報後，規則引擎將立即檢核今日課表是否需降階。';
   } else {
     headline = isYoga
       ? '身心狀態很穩定，享受今天的呼吸與伸展吧！'
+      : isSlowJog
+      ? '狀態綠燈！跟著 180 節拍器微笑開跑吧'
+      : isWalking
+      ? '身體狀態很棒，出發享受無壓健走吧！'
+      : isStarter
+      ? '狀態很不錯，朝升級門檻再邁進一步！'
       : hideJargon
       ? '身體狀態很棒，安心照計畫完成吧！'
       : '身心與週跑量皆在安全綠燈帶內';
@@ -453,7 +719,9 @@ export function evaluateDailyDecision(
     weeklyDistanceKm: weekStats.weeklyDistanceKm,
     maxSafeWeeklyKm,
     weeklySessionCount: weekStats.weeklySessionCount,
+    weeklySteps: weekStats.weeklySteps,
     maxPainScore,
     hrvOverriddenByPain,
+    starterUpgrade,
   };
 }

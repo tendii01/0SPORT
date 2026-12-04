@@ -37,6 +37,9 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
   const persona = getPersonaConfig(profile.personaId);
   const isAdvanced = profile.personaId === 'advanced_runner';
   const isYoga = profile.personaId === 'yoga_mindful';
+  const isWalking = profile.personaId === 'brisk_walking';
+  const isSlowJog = profile.personaId === 'slow_jogging';
+  const isStarter = profile.personaId === 'wellness_starter';
   const bodyParts = useMemo(
     () => getBodyPartOptionsForPersona(profile.personaId),
     [profile.personaId]
@@ -52,6 +55,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
       distanceKm: number;
       sessions: number;
       durationMinutes: number;
+      steps: number;
     }[] = [];
 
     for (let w = 3; w >= 0; w--) {
@@ -66,6 +70,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
       let distanceKm = 0;
       let sessions = 0;
       let durationMinutes = 0;
+      let steps = 0;
 
       for (const item of workouts) {
         const d = item.workoutDate.slice(0, 10);
@@ -77,6 +82,9 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
           if (typeof item.distanceKm === 'number') {
             distanceKm += item.distanceKm;
           }
+          if (typeof item.steps === 'number') {
+            steps += item.steps;
+          }
         }
       }
 
@@ -87,6 +95,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
         distanceKm: Math.round(distanceKm * 10) / 10,
         sessions,
         durationMinutes,
+        steps,
       });
     }
     return weeks;
@@ -164,6 +173,12 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
                 ? '近 4 週跑量安全帶趨勢（+10% 紅線）'
                 : isYoga
                 ? '近 4 週瑜珈練習頻率與時長'
+                : isWalking
+                ? '近 4 週健走次數與步數趨勢'
+                : isSlowJog
+                ? '近 4 週超慢跑完成次數趨勢'
+                : isStarter
+                ? '近 4 週新手養成完成次數'
                 : '近 4 週每週完成次數趨勢'}
             </h3>
           </div>
@@ -207,6 +222,12 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
               ? 'bg-indigo-500'
               : isYoga
               ? 'bg-rose-400'
+              : isWalking
+              ? 'bg-sky-500'
+              : isSlowJog
+              ? 'bg-teal-500'
+              : isStarter
+              ? 'bg-amber-500'
               : 'bg-emerald-500';
 
             return (
@@ -236,13 +257,28 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
         </div>
 
         {!isAdvanced && (
-          <p className="text-xs text-slate-500">
-            近 4 週累積總運動時間：
-            <strong className="text-slate-800">
-              {' '}
-              {weeklySeries.reduce((acc, w) => acc + w.durationMinutes, 0)} 分鐘
-            </strong>
-          </p>
+          <div className="space-y-1 text-xs text-slate-500">
+            <p>
+              近 4 週累積總運動時間：
+              <strong className="text-slate-800">
+                {' '}
+                {weeklySeries.reduce((acc, w) => acc + w.durationMinutes, 0)} 分鐘
+              </strong>
+            </p>
+            {(isWalking || isStarter) &&
+              weeklySeries.reduce((acc, w) => acc + w.steps, 0) > 0 && (
+                <p>
+                  近 4 週累積紀錄步數：
+                  <strong className="text-sky-700">
+                    {' '}
+                    {weeklySeries
+                      .reduce((acc, w) => acc + w.steps, 0)
+                      .toLocaleString()}{' '}
+                    步
+                  </strong>
+                </p>
+              )}
+          </div>
         )}
       </div>
 

@@ -69,6 +69,27 @@ const YOGA_INTENSITIES: WorkoutIntensity[] = [
   'yoga_flow',
 ];
 
+const WALKING_INTENSITIES: WorkoutIntensity[] = [
+  'rest',
+  'walk_easy',
+  'walk_brisk',
+  'walk_power',
+];
+
+const SLOW_JOG_INTENSITIES: WorkoutIntensity[] = [
+  'rest',
+  'slow_jog_interval',
+  'slow_jog',
+  'walk_easy',
+];
+
+const STARTER_INTENSITIES: WorkoutIntensity[] = [
+  'rest',
+  'walk_easy',
+  'walk_brisk',
+  'slow_jog_interval',
+];
+
 export interface Next7DayDate {
   dayOffset: number;
   dayLabel: string;
@@ -158,6 +179,9 @@ function clampSevenDayPlan(
 ): SevenDayPlanItem[] {
   const persona = getPersonaConfig(profile.personaId);
   const isYoga = profile.personaId === 'yoga_mindful';
+  const isWalking = profile.personaId === 'brisk_walking';
+  const isSlowJog = profile.personaId === 'slow_jogging';
+  const isStarter = profile.personaId === 'wellness_starter';
   const runnerStage = String(
     profile.onboardingAnswers.runner_stage ?? 'pure_beginner'
   );
@@ -172,7 +196,15 @@ function clampSevenDayPlan(
     decision.currentWeek <=
       (persona.safetyRedLines.returnerNoIntervalsWeeks ?? 4);
 
-  const allowedSet = isYoga ? YOGA_INTENSITIES : RUNNING_INTENSITIES;
+  const allowedSet = isYoga
+    ? YOGA_INTENSITIES
+    : isWalking
+    ? WALKING_INTENSITIES
+    : isSlowJog
+    ? SLOW_JOG_INTENSITIES
+    : isStarter
+    ? STARTER_INTENSITIES
+    : RUNNING_INTENSITIES;
 
   return dates.map((d, idx) => {
     const raw = items[idx];
@@ -330,6 +362,92 @@ function buildFallbackSevenDayPlan(
         focus: isGentleStretch
           ? '釋放整天久坐緊繃，幫助夜間深層睡眠'
           : '讓肌筋膜自然修復，多補充水分',
+        isAdjustedByRedLine: false,
+      };
+    });
+  }
+
+  if (
+    profile.personaId === 'brisk_walking' ||
+    profile.personaId === 'slow_jogging' ||
+    profile.personaId === 'wellness_starter'
+  ) {
+    const isWalk = profile.personaId === 'brisk_walking';
+    const isSJ = profile.personaId === 'slow_jogging';
+    const baseIntensity: WorkoutIntensity = isWalk
+      ? 'walk_brisk'
+      : isSJ
+      ? 'slow_jog'
+      : decision.starterUpgrade?.recommendedTarget === 'slow_jogging'
+      ? 'slow_jog_interval'
+      : 'walk_brisk';
+    const targetDays = Number(profile.onboardingAnswers.weekly_days ?? 3);
+    const activeOffsets =
+      targetDays <= 2
+        ? [0, 3]
+        : targetDays === 3
+        ? [0, 2, 5]
+        : targetDays === 4
+        ? [0, 2, 4, 6]
+        : [0, 1, 3, 4, 6];
+
+    return dates.map((d, idx) => {
+      if (idx === 0) {
+        return {
+          dayOffset: idx,
+          dayLabel: d.dayLabel,
+          date: d.date,
+          intensity: decision.recommendedIntensity,
+          title: getIntensityLabel(decision.recommendedIntensity, true),
+          durationMinutes: decision.recommendedDurationMinutes,
+          focus: decision.wasDowngraded
+            ? '依安全紅線自動調整，先以舒適與保護關節優先'
+            : isSJ
+            ? '開啟 180 節拍器、前腳掌輕落地，全程不喘可聊天'
+            : '抬頭挺胸自然擺臂，以微出汗不勉強的步速完成',
+          isAdjustedByRedLine: decision.wasDowngraded,
+        };
+      }
+
+      if (activeOffsets.includes(idx)) {
+        const clamped = decision.maxPainScore >= 4 && idx === 1;
+        const intensity: WorkoutIntensity = clamped ? 'rest' : baseIntensity;
+        const mins = clamped
+          ? 0
+          : Math.min(
+              comfortDuration,
+              profile.personaId === 'wellness_starter'
+                ? 20
+                : isSJ
+                ? 30
+                : 40
+            );
+        return {
+          dayOffset: idx,
+          dayLabel: d.dayLabel,
+          date: d.date,
+          intensity,
+          title: getIntensityLabel(intensity, true),
+          durationMinutes: mins,
+          focus: clamped
+            ? '前一日局部不適達警戒，順延為安心休養日'
+            : isSJ
+            ? '小步高步頻、膝蓋微彎保持彈性，看劇就能完成'
+            : isWalk
+            ? '平地規律健走，走完記得伸展小腿與足底'
+            : '無痛輕鬆動，穩定累積 6 次即可解鎖升級！',
+          isAdjustedByRedLine: clamped,
+        };
+      }
+
+      return {
+        dayOffset: idx,
+        dayLabel: d.dayLabel,
+        date: d.date,
+        intensity: 'rest',
+        title: '輕鬆伸展・足底與小腿放鬆',
+        durationMinutes: 0,
+        focus: '給足底筋膜與膝蓋修復時間，明天更有精神',
         isAdjustedByRedLine: false,
       };
     });
@@ -520,6 +638,9 @@ export function buildFallbackAiReview(
   const topSorePart = alertParts[0];
   const isYoga = profile.personaId === 'yoga_mindful';
   const isBeginner = profile.personaId === 'beginner_returner';
+  const isWalking = profile.personaId === 'brisk_walking';
+  const isSlowJog = profile.personaId === 'slow_jogging';
+  const isStarter = profile.personaId === 'wellness_starter';
 
   let coachHeadline = decision.headline;
   let dailyReview = '';
@@ -546,6 +667,28 @@ export function buildFallbackAiReview(
         : `目前本週已完成 ${decision.weeklySessionCount} 次練習。練習前花 10 秒記錄手腕、下背與睡眠狀態，能幫助系統更精準避開代償疲勞。`;
       injuryPreventionTip =
         '防代償提醒：所有體式都以「肩膀遠離耳朵、呼吸順暢不憋氣」為基準，感覺緊繃就使用瑜珈磚或輔具協助。';
+    }
+  } else if (isSlowJog || isWalking || isStarter) {
+    if (decision.wasDowngraded) {
+      coachHeadline = '先保護足底與關節，輕鬆調整就是進步';
+      dailyReview = `系統偵測到安全紅線提醒（${
+        decision.triggeredRedLines[0]?.title ?? '身體疲勞保護'
+      }）。放慢步調或休息一天，能讓足底、阿基里斯腱與膝蓋安全恢復。`;
+      injuryPreventionTip = isSlowJog
+        ? '超慢跑護足原則：切記不要刻意踮腳尖過高、膝蓋微彎保持彈性；室內建議穿緩震鞋或加厚瑜珈墊，結束後用網球或滾筒放鬆足底與小腿。'
+        : '護關節原則：健走時採腳跟先落地再順勢推蹬，選擇吸震鞋款，若足底或膝蓋有刺痛就立即停下來伸展。';
+    } else {
+      coachHeadline = isSlowJog
+        ? '180 步頻微笑開跑，不痠不喘最持久'
+        : isWalking
+        ? '穩健步伐累積活力，今天也平安打卡！'
+        : `新手養成第 ${decision.starterUpgrade?.completedSessions ?? 0} / 6 次，穩穩前進！`;
+      dailyReview = `目前本週已完成 ${decision.weeklySessionCount} 次練習${
+        decision.weeklySteps > 0 ? `（累積 ${decision.weeklySteps.toLocaleString()} 步）` : ''
+      }。保持「能輕鬆講完整句子、隔天不鐵腿」的節奏，最容易長久養成好習慣。`;
+      injuryPreventionTip = isSlowJog
+        ? '180 步頻口訣：小步幅、輕落地、不喘氣！若在客廳練習建議墊厚墊或穿鞋，跑完務必弓箭步伸展小腿與阿基里斯腱各 30 秒。'
+        : '健走保養：收操時伸展小腿肚與大腿後側，並輕柔拉伸足底筋膜，讓隔天腳步依舊輕盈。';
     }
   } else if (isBeginner) {
     if (decision.wasDowngraded) {

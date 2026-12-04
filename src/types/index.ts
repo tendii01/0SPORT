@@ -1,4 +1,7 @@
 export type PersonaId =
+  | 'wellness_starter'
+  | 'brisk_walking'
+  | 'slow_jogging'
   | 'beginner_returner'
   | 'advanced_runner'
   | 'yoga_mindful';
@@ -19,6 +22,11 @@ export type BodyPart =
 
 export type WorkoutIntensity =
   | 'rest'
+  | 'walk_easy'
+  | 'walk_brisk'
+  | 'walk_power'
+  | 'slow_jog_interval'
+  | 'slow_jog'
   | 'run_walk'
   | 'easy'
   | 'steady'
@@ -36,9 +44,15 @@ export interface SafetyRedLinesConfig {
   returnerNoIntervalsWeeks?: number;
   /** 週跑量最大增幅百分比 (e.g. 10 代表 10%) */
   maxWeeklyVolumeIncreasePct?: number;
-  /** 瑜珈高負重撐體避開部位（任一達紅線時封鎖流瑜珈，降階為修復／陰瑜珈） */
+  /** 瑜珈高負重撐體避開部位 */
   yogaWeightBearingAvoidParts?: BodyPart[];
-  /** 任一部位痠痛達此分數（含）強制降階或休跑 (0-5 分) */
+  /** 健走／超慢跑／運動新手前 2 週單次時間上限（分鐘） */
+  initialWeeksMaxDurationMinutes?: number;
+  /** 前幾週適用防過量保護 */
+  initialProtectionWeeks?: number;
+  /** 超慢跑／新手「不喘紅線」RPE 警戒值（前次達此值即提醒放慢） */
+  maxComfortableRpe?: number;
+  /** 任一部位痠痛達此分數（含）強制降階或休養 (0-5 分) */
   painDowngradeThreshold: number;
   /** 是否允許高 HRV 覆蓋局部傷痛警告（核心定位：永遠為 false） */
   allowHrvOverridePain: false;
@@ -82,7 +96,7 @@ export interface PersonaUiConfig {
   showStravaIntegration: boolean;
   primaryMetricLabel: string;
   encouragementTone: 'gentle' | 'analytical';
-  accentColor: 'emerald' | 'indigo' | 'rose';
+  accentColor: 'emerald' | 'indigo' | 'rose' | 'sky' | 'teal' | 'amber';
 }
 
 export interface PersonaConfig {
@@ -95,7 +109,12 @@ export interface PersonaConfig {
   highlights: string[];
   requiresWatch: boolean;
   watchLabel: string;
-  workoutInputMode: 'duration_rpe' | 'strava_and_checkin' | 'yoga_rpe';
+  workoutInputMode:
+    | 'duration_rpe'
+    | 'strava_and_checkin'
+    | 'yoga_rpe'
+    | 'walking_rpe'
+    | 'slow_jog_rpe';
   /** 此族群於建檔與每日回報重點監測的身體部位 */
   monitoredBodyParts: BodyPart[];
   safetyRedLines: SafetyRedLinesConfig;
@@ -140,6 +159,7 @@ export interface WorkoutLog {
   intensity: WorkoutIntensity;
   durationMinutes: number;
   rpe: number;
+  steps?: number | null;
   distanceKm?: number | null;
   avgPaceSecPerKm?: number | null;
   avgHeartRate?: number | null;
@@ -164,10 +184,21 @@ export interface DailyDecision {
   aiSummary?: string;
 }
 
+export interface StarterUpgradeProgress {
+  completedSessions: number;
+  targetSessions: number;
+  recentAvgRpe: number | null;
+  rpeComfortable: boolean;
+  painFreeToday: boolean;
+  isEligible: boolean;
+  recommendedTarget: 'brisk_walking' | 'slow_jogging';
+  recommendedReason: string;
+}
+
 export interface SevenDayPlanItem {
-  dayOffset: number; // 0 = 今天, 1 = 明天, ... 6
-  dayLabel: string;  // e.g. "今天 (週四)"
-  date: string;      // YYYY-MM-DD
+  dayOffset: number;
+  dayLabel: string;
+  date: string;
   intensity: WorkoutIntensity;
   title: string;
   durationMinutes: number;

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Footprints,
   Gauge,
   HeartPulse,
   Lock,
@@ -58,6 +59,11 @@ export function WorkoutLogForm({
   const persona = getPersonaConfig(profile.personaId);
   const hideJargon = persona.ui.hideTechnicalJargon;
   const isYoga = profile.personaId === 'yoga_mindful';
+  const isWalking = profile.personaId === 'brisk_walking';
+  const isSlowJog = profile.personaId === 'slow_jogging';
+  const isStarter = profile.personaId === 'wellness_starter';
+  const showStepsField = isWalking || isStarter;
+
   const runnerStage = String(
     profile.onboardingAnswers.runner_stage ?? 'pure_beginner'
   );
@@ -73,10 +79,25 @@ export function WorkoutLogForm({
     runnerStage === 'returner' &&
     currentWeek <= (persona.safetyRedLines.returnerNoIntervalsWeeks ?? 4);
 
+  const isWalkNewbiePowerLocked =
+    isWalking &&
+    String(profile.onboardingAnswers.walk_stage ?? 'new_walker') ===
+      'new_walker' &&
+    currentWeek <= (persona.safetyRedLines.initialProtectionWeeks ?? 2);
+
   const defaultIntensity: WorkoutIntensity = isYoga
     ? ((String(
         profile.onboardingAnswers.preferred_yoga_style ?? 'yoga_hatha'
       ) || 'yoga_hatha') as WorkoutIntensity)
+    : isWalking
+    ? 'walk_brisk'
+    : isSlowJog
+    ? 'slow_jog'
+    : isStarter
+    ? String(profile.onboardingAnswers.starter_preference ?? '') ===
+      'indoor_tv'
+      ? 'slow_jog_interval'
+      : 'walk_brisk'
     : profile.personaId === 'beginner_returner'
     ? isPureBeginnerLocked
       ? 'run_walk'
@@ -86,9 +107,13 @@ export function WorkoutLogForm({
   const [workoutDate, setWorkoutDate] = useState<string>(getTodayDateString());
   const [intensity, setIntensity] = useState<WorkoutIntensity>(defaultIntensity);
   const [durationMinutes, setDurationMinutes] = useState<number>(
-    Number(profile.onboardingAnswers.comfort_duration ?? (isYoga ? 60 : 25))
+    Number(
+      profile.onboardingAnswers.comfort_duration ??
+        (isYoga ? 60 : isWalking ? 35 : isSlowJog ? 20 : isStarter ? 15 : 25)
+    )
   );
   const [rpe, setRpe] = useState<number>(4);
+  const [stepsInput, setStepsInput] = useState<string>('');
   const [distanceInput, setDistanceInput] = useState<string>('6');
   const [avgHrInput, setAvgHrInput] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
@@ -137,6 +162,31 @@ export function WorkoutLogForm({
         { value: 'yoga_flow' },
         { value: 'rest' },
       ]
+    : isWalking
+    ? [
+        { value: 'walk_easy' },
+        { value: 'walk_brisk' },
+        {
+          value: 'walk_power',
+          locked: isWalkNewbiePowerLocked,
+          lockHint: '前 2 週先以平地健走為主',
+        },
+        { value: 'rest' },
+      ]
+    : isSlowJog
+    ? [
+        { value: 'slow_jog_interval' },
+        { value: 'slow_jog' },
+        { value: 'walk_easy' },
+        { value: 'rest' },
+      ]
+    : isStarter
+    ? [
+        { value: 'walk_brisk' },
+        { value: 'slow_jog_interval' },
+        { value: 'walk_easy' },
+        { value: 'rest' },
+      ]
     : hideJargon
     ? [
         { value: 'run_walk' },
@@ -178,6 +228,13 @@ export function WorkoutLogForm({
         ? Number(avgHrInput)
         : null;
 
+    const parsedSteps =
+      showStepsField &&
+      stepsInput.trim() !== '' &&
+      !Number.isNaN(Number(stepsInput))
+        ? Math.max(0, Math.round(Number(stepsInput)))
+        : null;
+
     const newWorkout: WorkoutLog = {
       id: `guest-workout-${Date.now()}`,
       userId: profile.id,
@@ -185,6 +242,7 @@ export function WorkoutLogForm({
       intensity,
       durationMinutes: intensity === 'rest' ? 0 : durationMinutes,
       rpe: intensity === 'rest' ? 1 : rpe,
+      steps: intensity === 'rest' ? null : parsedSteps,
       distanceKm: intensity === 'rest' ? 0 : parsedDistanceKm,
       avgPaceSecPerKm: intensity === 'rest' ? null : computedPaceSec,
       avgHeartRate: intensity === 'rest' ? null : parsedHr,
@@ -204,6 +262,7 @@ export function WorkoutLogForm({
             intensity: newWorkout.intensity,
             durationMinutes: newWorkout.durationMinutes,
             rpe: newWorkout.rpe,
+            steps: newWorkout.steps,
             distanceKm: newWorkout.distanceKm,
             avgPaceSecPerKm: newWorkout.avgPaceSecPerKm,
             avgHeartRate: newWorkout.avgHeartRate,
@@ -219,7 +278,8 @@ export function WorkoutLogForm({
       }
 
       setNotes('');
-      setSuccessMsg('已成功紀錄本次訓練，儀表板與安全紅線已同步更新！');
+      setStepsInput('');
+      setSuccessMsg('已成功紀錄本次運動，儀表板與安全紅線已同步更新！');
     } catch (err) {
       setError(err instanceof Error ? err.message : '儲存時發生錯誤');
     } finally {
@@ -238,6 +298,12 @@ export function WorkoutLogForm({
           <h3 className="text-sm font-bold text-slate-900">
             {isYoga
               ? '紀錄今日瑜珈練習'
+              : isWalking
+              ? '紀錄今日健走'
+              : isSlowJog
+              ? '紀錄今日超慢跑'
+              : isStarter
+              ? '紀錄今日運動（累積升級次數）'
               : hideJargon
               ? '紀錄今日運動（免手錶）'
               : '新增跑步訓練紀錄'}
@@ -358,7 +424,33 @@ export function WorkoutLogForm({
             <p className={`text-xs font-medium ${rpeInfo.color}`}>
               {rpeInfo.label}
             </p>
+            {(isSlowJog || isStarter) && rpe >= 7 && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                小提醒：體感達 {rpe}/10 代表今天有點偏喘，下次放慢到「能輕鬆聊天」(3–5 分) 效果更好也不易受傷！
+              </p>
+            )}
           </div>
+
+          {/* Walking & Starter Optional Steps Field */}
+          {showStepsField && (
+            <label className="block space-y-1.5 rounded-2xl bg-sky-50/70 border border-sky-200/80 p-3.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-950">
+                <Footprints className="w-4 h-4 text-sky-600" />
+                本次或今日步數（選填）
+              </span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                max="100000"
+                step="100"
+                value={stepsInput}
+                onChange={(e) => setStepsInput(e.target.value)}
+                placeholder="例：4500（手機健康 App 可查看，沒看也可留空）"
+                className="w-full rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
+              />
+            </label>
+          )}
 
           {/* Advanced Runner Only: Distance, Auto-Pace & Avg HR */}
           {!hideJargon && (

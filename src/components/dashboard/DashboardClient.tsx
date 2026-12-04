@@ -18,6 +18,7 @@ import { MobileShell, type NavTabId } from '@/components/layout/MobileShell';
 import { BeginnerDashboard } from '@/components/dashboard/BeginnerDashboard';
 import { AdvancedDashboard } from '@/components/dashboard/AdvancedDashboard';
 import { YogaDashboard } from '@/components/dashboard/YogaDashboard';
+import { WellnessDashboard } from '@/components/dashboard/WellnessDashboard';
 import { DailyCheckinForm } from '@/components/checkin/DailyCheckinForm';
 import { WorkoutLogForm } from '@/components/workouts/WorkoutLogForm';
 import { WorkoutHistoryList } from '@/components/workouts/WorkoutHistoryList';
@@ -177,6 +178,46 @@ export function DashboardClient({
     }
   };
 
+  // 「運動新手」達標一鍵升級為「健走族」或「超慢跑族」（完整保留歷史紀錄）
+  const handleUpgradeStarter = async (
+    target: 'brisk_walking' | 'slow_jogging'
+  ) => {
+    if (isGuest) {
+      const updated = updateClientGuestProfile({
+        personaId: target,
+        onboardingCompleted: true,
+        onboardingAnswers: {
+          ...profile.onboardingAnswers,
+          upgraded_from: 'wellness_starter',
+          ...(target === 'brisk_walking'
+            ? { walk_stage: 'regular_walker' }
+            : { slow_jog_stage: 'regular_slow_jogger' }),
+        },
+      });
+      setProfile(updated);
+      router.refresh();
+      return;
+    }
+
+    const res = await fetch('/api/profile/upgrade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetPersonaId: target }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || '升級失敗，請稍後再試');
+    }
+
+    setProfile((prev) => ({
+      ...prev,
+      personaId: target,
+      onboardingAnswers: data.onboardingAnswers ?? prev.onboardingAnswers,
+    }));
+    router.refresh();
+  };
+
   // 訪客模式下提供一鍵切換三大族群預覽
   const handleQuickSwitchGuestPersona = (targetId: PersonaId) => {
     if (!isGuest || targetId === profile.personaId) return;
@@ -296,6 +337,18 @@ export function DashboardClient({
             plannedIntensity={plannedIntensity}
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => setActiveTab('workouts')}
+          />
+        ) : profile.personaId === 'wellness_starter' ||
+          profile.personaId === 'brisk_walking' ||
+          profile.personaId === 'slow_jogging' ? (
+          <WellnessDashboard
+            profile={profile}
+            todayCheckin={todayCheckin}
+            recentWorkouts={workouts}
+            decision={liveDecision}
+            onGoToCheckin={() => setActiveTab('checkin')}
+            onGoToWorkouts={() => setActiveTab('workouts')}
+            onUpgradeStarter={handleUpgradeStarter}
           />
         ) : (
           <AdvancedDashboard
@@ -559,6 +612,77 @@ export function DashboardClient({
                     <CheckCircle2 className="w-4 h-4 text-rose-500 shrink-0 mt-1" />
                     <span>
                       <strong>身心壓力照顧</strong>：生活高壓且睡不好時，改為溫和伸展與深層呼吸助眠
+                    </span>
+                  </li>
+                </>
+              ) : profile.personaId === 'brisk_walking' ? (
+                <>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>零騰空防過量</strong>：健走新手前 2 週單次上限 40 分鐘並避開硬走爬坡
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>膝蓋與足底優先</strong>：足底筋膜或膝蓋不適達 4 分以上，強制休養伸展
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>本週步數與天數</strong>：每週目標{' '}
+                      <strong>{String(profile.onboardingAnswers.weekly_days ?? '4')} 天</strong>
+                      {liveDecision.weeklySteps > 0
+                        ? `（本週已紀錄 ${liveDecision.weeklySteps.toLocaleString()} 步）`
+                        : ''}
+                    </span>
+                  </li>
+                </>
+              ) : profile.personaId === 'slow_jogging' ? (
+                <>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>180 步頻與不喘紅線</strong>：若前次體感 RPE ≥ 7 分，自動降階回「超慢跑＋踏步交替」
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>前腳掌護足紅線</strong>：足底、阿基里斯腱或小腿達 4 分以上，強制護足休養
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>新手防看劇超時</strong>：前 2 週單次上限 30 分鐘，可拆成早晚各 15 分鐘
+                    </span>
+                  </li>
+                </>
+              ) : profile.personaId === 'wellness_starter' ? (
+                <>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>新手溫和起步</strong>：前 2 週單次上限 20 分鐘，從超慢跑或健走無痛入門
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>升級門檻進度</strong>：已完成{' '}
+                      <strong>
+                        {liveDecision.starterUpgrade?.completedSessions ?? 0} / 6 次
+                      </strong>
+                      ，達標後即可一鍵升級「超慢跑族」或「健走族」
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-1" />
+                    <span>
+                      <strong>局部不適保護</strong>：任一部位痠痛達 4 分以上，系統直接安排休養伸展
                     </span>
                   </li>
                 </>

@@ -7,6 +7,11 @@ import type { WorkoutIntensity, WorkoutLog } from '@/types';
 
 const VALID_INTENSITIES: WorkoutIntensity[] = [
   'rest',
+  'walk_easy',
+  'walk_brisk',
+  'walk_power',
+  'slow_jog_interval',
+  'slow_jog',
   'run_walk',
   'easy',
   'steady',
@@ -23,6 +28,7 @@ interface WorkoutPayload {
   intensity: WorkoutIntensity;
   durationMinutes: number;
   rpe: number;
+  steps?: number | null;
   distanceKm?: number | null;
   avgPaceSecPerKm?: number | null;
   avgHeartRate?: number | null;
@@ -37,6 +43,8 @@ function mapRowToWorkout(row: Record<string, unknown>): WorkoutLog {
     intensity: row.intensity as WorkoutIntensity,
     durationMinutes: Number(row.duration_minutes),
     rpe: Number(row.rpe),
+    steps:
+      row.steps !== null && row.steps !== undefined ? Number(row.steps) : null,
     distanceKm:
       row.distance_km !== null && row.distance_km !== undefined
         ? Number(row.distance_km)
@@ -142,6 +150,10 @@ export async function POST(request: Request) {
       intensity: body.intensity,
       duration_minutes: durationMinutes,
       rpe,
+      steps:
+        body.steps !== undefined && body.steps !== null && !Number.isNaN(Number(body.steps))
+          ? Math.max(0, Math.round(Number(body.steps)))
+          : null,
       distance_km:
         body.distanceKm !== undefined && body.distanceKm !== null
           ? Number(body.distanceKm)

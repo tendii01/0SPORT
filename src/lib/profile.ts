@@ -152,6 +152,8 @@ export async function getServerDashboardData(
     intensity: row.intensity as WorkoutIntensity,
     durationMinutes: row.duration_minutes,
     rpe: row.rpe,
+    steps:
+      row.steps !== null && row.steps !== undefined ? Number(row.steps) : null,
     distanceKm:
       row.distance_km !== null && row.distance_km !== undefined
         ? Number(row.distance_km)

@@ -247,6 +247,12 @@ export function OnboardingFlow({
                 ? 'bg-emerald-50 text-emerald-700'
                 : selectedPersonaId === 'yoga_mindful'
                 ? 'bg-rose-50 text-rose-700'
+                : selectedPersonaId === 'brisk_walking'
+                ? 'bg-sky-50 text-sky-700'
+                : selectedPersonaId === 'slow_jogging'
+                ? 'bg-teal-50 text-teal-700'
+                : selectedPersonaId === 'wellness_starter'
+                ? 'bg-amber-50 text-amber-800'
                 : 'bg-indigo-50 text-indigo-700'
             }`}
           >
@@ -261,6 +267,12 @@ export function OnboardingFlow({
                 ? 'bg-emerald-500'
                 : selectedPersonaId === 'yoga_mindful'
                 ? 'bg-rose-500'
+                : selectedPersonaId === 'brisk_walking'
+                ? 'bg-sky-500'
+                : selectedPersonaId === 'slow_jogging'
+                ? 'bg-teal-500'
+                : selectedPersonaId === 'wellness_starter'
+                ? 'bg-amber-500'
                 : 'bg-indigo-600'
             }`}
             style={{ width: `${progressPct}%` }}
@@ -290,24 +302,48 @@ export function OnboardingFlow({
                     ? 'border-emerald-500 bg-emerald-50/40 shadow-sm'
                     : accent === 'rose'
                     ? 'border-rose-500 bg-rose-50/40 shadow-sm'
+                    : accent === 'sky'
+                    ? 'border-sky-500 bg-sky-50/40 shadow-sm'
+                    : accent === 'teal'
+                    ? 'border-teal-500 bg-teal-50/40 shadow-sm'
+                    : accent === 'amber'
+                    ? 'border-amber-500 bg-amber-50/40 shadow-sm'
                     : 'border-indigo-600 bg-indigo-50/40 shadow-sm';
                 const badgeClass =
                   accent === 'emerald'
                     ? 'bg-emerald-100 text-emerald-800'
                     : accent === 'rose'
                     ? 'bg-rose-100 text-rose-800'
+                    : accent === 'sky'
+                    ? 'bg-sky-100 text-sky-800'
+                    : accent === 'teal'
+                    ? 'bg-teal-100 text-teal-800'
+                    : accent === 'amber'
+                    ? 'bg-amber-100 text-amber-900'
                     : 'bg-indigo-100 text-indigo-800';
                 const checkBgClass =
                   accent === 'emerald'
                     ? 'bg-emerald-500 border-emerald-500 text-white'
                     : accent === 'rose'
                     ? 'bg-rose-500 border-rose-500 text-white'
+                    : accent === 'sky'
+                    ? 'bg-sky-500 border-sky-500 text-white'
+                    : accent === 'teal'
+                    ? 'bg-teal-500 border-teal-500 text-white'
+                    : accent === 'amber'
+                    ? 'bg-amber-500 border-amber-500 text-white'
                     : 'bg-indigo-600 border-indigo-600 text-white';
                 const iconClass =
                   accent === 'emerald'
                     ? 'text-emerald-600'
                     : accent === 'rose'
                     ? 'text-rose-500'
+                    : accent === 'sky'
+                    ? 'text-sky-600'
+                    : accent === 'teal'
+                    ? 'text-teal-600'
+                    : accent === 'amber'
+                    ? 'text-amber-600'
                     : 'text-indigo-600';
 
                 return (
@@ -629,6 +665,86 @@ export function OnboardingFlow({
                     <span>
                       <strong className="text-white">零跑步術語・每週節奏陪伴</strong>
                       ：完全隱藏配速與里程，依你設定的每週 {String(answers.weekly_days ?? '2')} 天練習節奏規劃 7 天身心課表。
+                    </span>
+                  </li>
+                </ul>
+              ) : selectedPersonaId === 'wellness_starter' ? (
+                <ul className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">
+                        從「超慢跑」或「健走」無痛起步
+                      </strong>
+                      ：前 2 週單次上限 ≤ 20 分鐘，不強迫速度，保護膝蓋與足底。
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">
+                        累積 6 次無痛練習即可一鍵升級
+                      </strong>
+                      ：達標後系統會推薦升級為「超慢跑族」或「健走族」，所有歷史紀錄完整保留！
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-amber-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">內建 180 節拍器與選填步數</strong>
+                      ：免下載其他工具，打開手機就能安心開始。
+                    </span>
+                  </li>
+                </ul>
+              ) : selectedPersonaId === 'brisk_walking' ? (
+                <ul className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+                  <li className="flex items-start gap-2">
+                    <span className="text-sky-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">零騰空低衝擊保護</strong>
+                      ：新手前 2 週單次 ≤ 40 分鐘並避開硬走爬坡，預防足底筋膜炎。
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-sky-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">足底／膝蓋 ≥ 4 分強制休養</strong>
+                      ：局部不適優先於步數目標，保護關節走得長久。
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-sky-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">支援時間 + 輕鬆度 + 選填步數</strong>
+                      ：零跑步術語，輕鬆追蹤每週健走天數與累積步數。
+                    </span>
+                  </li>
+                </ul>
+              ) : selectedPersonaId === 'slow_jogging' ? (
+                <ul className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+                  <li className="flex items-start gap-2">
+                    <span className="text-teal-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">
+                        內建 180 BPM 節拍器・前 2 週單次 ≤ 30 分鐘
+                      </strong>
+                      ：避免看劇不知不覺跑太久，讓小腿與足底循序適應。
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-teal-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">「不喘紅線」把關</strong>
+                      ：若前次體感 RPE ≥ 7，系統自動提醒放慢回微笑步速或切回踏步交替。
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-teal-400 font-bold">•</span>
+                    <span>
+                      <strong className="text-white">
+                        足底／阿基里斯腱／小腿 ≥ 4 分強制護足休養
+                      </strong>
+                      ：針對超慢跑高風險部位即時保護與伸展提醒。
                     </span>
                   </li>
                 </ul>

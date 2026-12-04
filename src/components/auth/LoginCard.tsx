@@ -142,10 +142,10 @@ export function LoginCard({
             </div>
             <div>
               <p className="text-base font-bold text-slate-900">
-                三族群動態分流介面
+                六大運動族群動態分流
               </p>
               <p className="text-sm text-slate-700 mt-1 leading-relaxed">
-                新手免錶看時間＋RPE；進階整合週跑量；瑜珈族專注手腕與下背保護
+                運動新手、健走、180 超慢跑、慢跑與瑜珈各享專屬介面與安全紅線
               </p>
             </div>
           </div>

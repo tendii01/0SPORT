@@ -158,6 +158,12 @@ export function AiCoachSection({
       ? 'bg-rose-600 hover:bg-rose-700 text-white'
       : accent === 'indigo'
       ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+      : accent === 'sky'
+      ? 'bg-sky-600 hover:bg-sky-700 text-white'
+      : accent === 'teal'
+      ? 'bg-teal-600 hover:bg-teal-700 text-white'
+      : accent === 'amber'
+      ? 'bg-amber-600 hover:bg-amber-700 text-white'
       : 'bg-emerald-600 hover:bg-emerald-700 text-white';
 
   const badgeBg =
@@ -165,6 +171,12 @@ export function AiCoachSection({
       ? 'bg-rose-50 text-rose-700 border-rose-200'
       : accent === 'indigo'
       ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+      : accent === 'sky'
+      ? 'bg-sky-50 text-sky-700 border-sky-200'
+      : accent === 'teal'
+      ? 'bg-teal-50 text-teal-700 border-teal-200'
+      : accent === 'amber'
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
       : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
   return (
@@ -179,6 +191,12 @@ export function AiCoachSection({
                   ? 'text-rose-500'
                   : accent === 'indigo'
                   ? 'text-indigo-600'
+                  : accent === 'sky'
+                  ? 'text-sky-600'
+                  : accent === 'teal'
+                  ? 'text-teal-600'
+                  : accent === 'amber'
+                  ? 'text-amber-600'
                   : 'text-emerald-600'
               }`}
             />

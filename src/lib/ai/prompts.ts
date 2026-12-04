@@ -14,6 +14,9 @@ export interface AiPromptContext {
 export function buildSystemInstruction(profile: UserProfile): string {
   const persona = getPersonaConfig(profile.personaId);
   const isYoga = profile.personaId === 'yoga_mindful';
+  const isWalking = profile.personaId === 'brisk_walking';
+  const isSlowJog = profile.personaId === 'slow_jogging';
+  const isStarter = profile.personaId === 'wellness_starter';
 
   const toneRule =
     persona.ui.encouragementTone === 'gentle'
@@ -26,6 +29,12 @@ export function buildSystemInstruction(profile: UserProfile): string {
 
   const domainRule = isYoga
     ? '使用者是「瑜珈／伸展族（無跑步習慣）」，絕對不可安排任何跑步課表！sevenDayPlan 的 intensity 只能從 ["rest", "yoga_restorative", "yoga_hatha", "yoga_flow"] 選擇。'
+    : isWalking
+    ? '使用者是「健走族（不跑步）」，絕對不可安排跑步或間歇課表！sevenDayPlan 的 intensity 只能從 ["rest", "walk_easy", "walk_brisk", "walk_power"] 選擇。'
+    : isSlowJog
+    ? '使用者是「超慢跑族（180 步頻・不痠不痛不硬不喘）」，絕對不可安排快跑或間歇課表！sevenDayPlan 的 intensity 只能從 ["rest", "slow_jog_interval", "slow_jog", "walk_easy"] 選擇；若使用者在室內赤腳或薄墊練習，務必提醒保護足底與阿基里斯腱。'
+    : isStarter
+    ? '使用者是「想動一動・運動新手」，推薦從超慢跑或健走輕鬆入門、單次不超過 20–30 分鐘；sevenDayPlan 的 intensity 只能從 ["rest", "walk_easy", "walk_brisk", "slow_jog_interval"] 選擇。'
     : '使用者是跑者，sevenDayPlan 的 intensity 只能從 ["rest", "run_walk", "easy", "steady", "tempo", "interval", "long_run"] 選擇。';
 
   return [

@@ -9,7 +9,16 @@ create table if not exists public.profiles (
   email text,
   full_name text,
   avatar_url text,
-  persona_id text check (persona_id in ('beginner_returner', 'advanced_runner', 'yoga_mindful')),
+  persona_id text check (
+    persona_id in (
+      'wellness_starter',
+      'brisk_walking',
+      'slow_jogging',
+      'beginner_returner',
+      'advanced_runner',
+      'yoga_mindful'
+    )
+  ),
   onboarding_completed boolean not null default false,
   onboarding_answers jsonb not null default '{}'::jsonb,
   plan_start_date date not null default current_date,
@@ -42,6 +51,11 @@ create table if not exists public.workout_logs (
   intensity text not null check (
     intensity in (
       'rest',
+      'walk_easy',
+      'walk_brisk',
+      'walk_power',
+      'slow_jog_interval',
+      'slow_jog',
       'run_walk',
       'easy',
       'steady',
@@ -55,6 +69,7 @@ create table if not exists public.workout_logs (
   ),
   duration_minutes integer not null check (duration_minutes >= 0),
   rpe smallint not null check (rpe between 1 and 10),
+  steps integer check (steps >= 0),
   -- Strava / 運動手錶預留欄位
   distance_km numeric(6, 2),
   avg_pace_sec_per_km integer,

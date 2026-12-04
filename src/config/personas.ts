@@ -7,16 +7,16 @@ export interface BodyPartMeta {
 }
 
 export const BODY_PART_OPTIONS: BodyPartMeta[] = [
-  // 跑步下肢重點部位
+  // 下肢重點部位（跑步／健走／超慢跑）
   { value: 'knee', label: '膝蓋周邊', hint: '前側、外側或上下樓不適' },
-  { value: 'shin', label: '小腿前側（脛骨）', hint: '跑後悶痛或壓痛' },
+  { value: 'plantar', label: '足底筋膜', hint: '早起第一步踩地不適或腳底痠痛' },
+  { value: 'achilles', label: '阿基里斯腱', hint: '腳踝後方僵硬、緊繃或刺痛' },
   { value: 'calf', label: '小腿後側肌群', hint: '緊繃、抽筋或拉扯感' },
-  { value: 'achilles', label: '阿基里斯腱', hint: '腳踝後方僵硬或刺痛' },
-  { value: 'plantar', label: '足底筋膜', hint: '早起第一步踩地不適' },
+  { value: 'shin', label: '小腿前側（脛骨）', hint: '運動後悶痛或壓痛' },
   { value: 'hip_glute', label: '髖部／臀部', hint: '骨盆兩側或臀肌疲勞' },
-  // 瑜珈／伸展重點部位
+  // 瑜珈／久坐伸展重點部位
+  { value: 'lower_back', label: '下背／腰椎', hint: '久坐、走路或後彎後痠緊' },
   { value: 'wrist', label: '手腕關節', hint: '下犬式、平板撐地時壓迫不適' },
-  { value: 'lower_back', label: '下背／腰椎', hint: '後彎、前彎或久坐後痠緊' },
   { value: 'neck_shoulder', label: '肩頸／上背', hint: '聳肩緊繃或辦公疲勞僵硬' },
   { value: 'hamstring', label: '大腿後側（膕繩肌）', hint: '前彎伸展時拉扯緊繃' },
 ];
@@ -28,6 +28,24 @@ const RUNNING_BODY_PARTS: BodyPart[] = [
   'achilles',
   'plantar',
   'hip_glute',
+];
+
+const WALKING_BODY_PARTS: BodyPart[] = [
+  'knee',
+  'plantar',
+  'calf',
+  'achilles',
+  'hip_glute',
+  'lower_back',
+];
+
+const SLOW_JOG_BODY_PARTS: BodyPart[] = [
+  'plantar',
+  'achilles',
+  'calf',
+  'knee',
+  'shin',
+  'lower_back',
 ];
 
 const YOGA_BODY_PARTS: BodyPart[] = [
@@ -58,15 +76,338 @@ function buildBodyPartQuestionOptions(parts: BodyPart[]) {
 }
 
 /**
- * Persona Config 註冊表（高度模組化核心）
+ * Persona Config 註冊表（高度模組化核心 — 6 大族群）
  * ------------------------------------------------------------
- * 所有族群的建檔題庫、監測身體部位、輸入模式、UI 術語開關與安全紅線皆集中於此。
- * 未來新增任何族群（如學生路跑族 student_runner、居家肌力族等），只需新增一筆設定即可！
+ * 1. wellness_starter  想動一動・運動新手（推薦從健走或超慢跑入門，達標一鍵升級）
+ * 2. brisk_walking     健走族（零騰空低衝擊＋選填步數）
+ * 3. slow_jogging      超慢跑族（180 步頻節拍器＋前腳掌護足紅線）
+ * 4. beginner_returner 零基礎／回鍋跑者
+ * 5. advanced_runner   進階跑者
+ * 6. yoga_mindful      瑜珈／伸展族
  */
 export const PERSONA_CONFIGS: Record<PersonaId, PersonaConfig> = {
+  wellness_starter: {
+    id: 'wellness_starter',
+    name: '想動一動・運動新手',
+    shortName: '運動新手',
+    badge: '推薦入門・達標可升級',
+    tagline: '還沒決定做哪種運動？先從超慢跑或健走無痛起步',
+    description:
+      '專為平常沒運動習慣、想開始流點汗但怕受傷的你設計。系統會依你的偏好推薦先從「健走」或「超慢跑」入門，累積 6 次無痛練習後即可一鍵升級！',
+    highlights: [
+      '免手錶、零門檻：系統推薦先從「健走」或「超慢跑」開始',
+      '前 2 週單次上限 ≤ 20 分鐘，絕不勉強、安全養成習慣',
+      '專屬升級進度條：完成 6 次無痛練習後可一鍵升級為健走族或超慢跑族',
+      '內建 180 節拍器與選填步數，無縫銜接下一階段',
+    ],
+    requiresWatch: false,
+    watchLabel: '零門檻起步，不需任何裝備',
+    workoutInputMode: 'walking_rpe',
+    monitoredBodyParts: WALKING_BODY_PARTS,
+    safetyRedLines: {
+      initialProtectionWeeks: 2,
+      initialWeeksMaxDurationMinutes: 20,
+      maxComfortableRpe: 6,
+      painDowngradeThreshold: 4,
+      allowHrvOverridePain: false,
+    },
+    ui: {
+      hideTechnicalJargon: true,
+      showStravaIntegration: false,
+      primaryMetricLabel: '新手養成進度',
+      encouragementTone: 'gentle',
+      accentColor: 'amber',
+    },
+    onboardingQuestions: [
+      {
+        id: 'ws_env',
+        fieldKey: 'starter_preference',
+        title: '你比較喜歡在哪裡開始動一動？',
+        subtitle: '系統將依此優先推薦「超慢跑」或「健走」作為第一步',
+        type: 'single_select',
+        required: true,
+        options: [
+          {
+            value: 'indoor_tv',
+            label: '在家看電視／聽音樂輕鬆動',
+            description: '優先推薦「180 步頻超慢跑」，免出門隨時開始',
+          },
+          {
+            value: 'outdoor_walk',
+            label: '去戶外公園、河濱散步吹風',
+            description: '優先推薦「零騰空健走」，對膝蓋最友善',
+          },
+          {
+            value: 'both',
+            label: '兩者都可以，想交替試試看',
+            description: '雨天室內超慢跑、好天氣戶外健走',
+          },
+        ],
+      },
+      {
+        id: 'ws_days',
+        fieldKey: 'weekly_days',
+        title: '一開始，每週預計抽幾天動一動？',
+        subtitle: '先求輕鬆做到，不求多！累積 6 次即可解鎖升級',
+        type: 'single_select',
+        required: true,
+        options: [
+          { value: '2', label: '每週 2 天', description: '最沒壓力的開始，穩定最重要' },
+          { value: '3', label: '每週 3 天（推薦）', description: '約 2 週就能達成升級門檻' },
+          { value: '4', label: '每週 4 天', description: '想快速建立日常運動節奏' },
+        ],
+      },
+      {
+        id: 'ws_duration',
+        fieldKey: 'comfort_duration',
+        title: '目前一次動多久會覺得剛剛好、不會太累？',
+        subtitle: '前 2 週系統會幫你把關單次不超過 20 分鐘',
+        type: 'slider',
+        required: true,
+        min: 10,
+        max: 30,
+        step: 5,
+        defaultValue: 15,
+        unit: '分鐘',
+      },
+      {
+        id: 'ws_discomfort',
+        fieldKey: 'past_discomfort',
+        title: '平常走路或久站時，有沒有容易痠痛的部位？',
+        subtitle: '若膝蓋或足底較敏感，系統會優先建議從零衝擊健走起步',
+        type: 'multi_select',
+        required: true,
+        options: buildBodyPartQuestionOptions(WALKING_BODY_PARTS),
+      },
+    ],
+  },
+
+  brisk_walking: {
+    id: 'brisk_walking',
+    name: '健走族',
+    shortName: '健走族',
+    badge: '零騰空・護關節',
+    tagline: '不追求跑步速度，用穩定健走累積健康與活力',
+    description:
+      '雙腳交替著地零騰空衝擊，最適合控糖減脂、保護膝蓋與日常養生。紀錄健走時間、輕鬆度與選填步數，守住足底與膝蓋安全線。',
+    highlights: [
+      '免手錶、零跑步術語：紀錄時間 + 輕鬆度 + 選填「步數」',
+      '新手前 2 週防過量紅線：單次 ≤ 40 分鐘、避開硬走爬坡',
+      '足底筋膜／膝蓋 ≥ 4 分強制休養，預防足底筋膜炎',
+      '高壓或睡不好時自動轉為舒緩散步，無痛養成天天動習慣',
+    ],
+    requiresWatch: false,
+    watchLabel: '手機計步即可，不需運動手錶',
+    workoutInputMode: 'walking_rpe',
+    monitoredBodyParts: WALKING_BODY_PARTS,
+    safetyRedLines: {
+      initialProtectionWeeks: 2,
+      initialWeeksMaxDurationMinutes: 40,
+      maxComfortableRpe: 6,
+      painDowngradeThreshold: 4,
+      allowHrvOverridePain: false,
+    },
+    ui: {
+      hideTechnicalJargon: true,
+      showStravaIntegration: false,
+      primaryMetricLabel: '本週健走完成度',
+      encouragementTone: 'gentle',
+      accentColor: 'sky',
+    },
+    onboardingQuestions: [
+      {
+        id: 'bw_stage',
+        fieldKey: 'walk_stage',
+        title: '你目前的健走習慣比較接近哪一種？',
+        subtitle: '新手前 2 週系統會幫你控制單次時間，避免走出足底筋膜炎',
+        type: 'single_select',
+        required: true,
+        options: [
+          {
+            value: 'new_walker',
+            label: '剛開始建立健走習慣',
+            description: '前 2 週單次上限 40 分鐘，先以平地溫和健走為主',
+          },
+          {
+            value: 'regular_walker',
+            label: '已有規律健走習慣',
+            description: '平常已能輕鬆走 30 分鐘以上，想兼顧健康與防傷',
+          },
+        ],
+      },
+      {
+        id: 'bw_days',
+        fieldKey: 'weekly_days',
+        title: '每週希望安排幾天健走？',
+        subtitle: '依照生活作息安排最容易持續的頻率',
+        type: 'single_select',
+        required: true,
+        options: [
+          { value: '3', label: '每週 3 天', description: '走一天休一天，膝蓋與足底好恢復' },
+          { value: '4', label: '每週 4 天（推薦）', description: '穩定維持代謝與心肺活力' },
+          { value: '5', label: '每週 5 天', description: '工作日飯後或晨間規律快走' },
+          { value: '6', label: '幾乎每天輕鬆走', description: '把健走融入日常散步節奏' },
+        ],
+      },
+      {
+        id: 'bw_duration',
+        fieldKey: 'comfort_duration',
+        title: '目前一次最舒服的健走時間大概多久？',
+        subtitle: '走完後微出汗、隔天腳底不會痛的長度最理想',
+        type: 'slider',
+        required: true,
+        min: 20,
+        max: 60,
+        step: 5,
+        defaultValue: 35,
+        unit: '分鐘',
+      },
+      {
+        id: 'bw_discomfort',
+        fieldKey: 'past_discomfort',
+        title: '平常走路較久時，哪些部位容易痠痛緊繃？',
+        subtitle: '可複選，系統會特別盯緊這些部位的每日回饋',
+        type: 'multi_select',
+        required: true,
+        options: buildBodyPartQuestionOptions(WALKING_BODY_PARTS),
+      },
+      {
+        id: 'bw_goal',
+        fieldKey: 'primary_goal',
+        title: '這階段健走最想達成的目標是？',
+        subtitle: 'AI 教練會依此調整每日鼓勵與 7 天節奏建議',
+        type: 'single_select',
+        required: true,
+        options: [
+          { value: 'metabolism', label: '維持代謝、血糖與體態管理', description: '穩定有氧消耗，餐後散步更有感' },
+          { value: 'joint_health', label: '保護膝蓋與維持下肢肌力', description: '溫和強化腿部支撐，不傷關節' },
+          { value: 'sleep_stress', label: '飯後消食與改善睡眠品質', description: '用輕鬆健走釋放整天壓力' },
+          { value: 'daily_habit', label: '養成每天規律活動習慣', description: '不求走多快，平安打卡就是成功' },
+        ],
+      },
+    ],
+  },
+
+  slow_jogging: {
+    id: 'slow_jogging',
+    name: '超慢跑族',
+    shortName: '超慢跑',
+    badge: '180 步頻・內建節拍器',
+    tagline: '不痠、不痛、不硬、不喘，在家追劇也能安全跑',
+    description:
+      '專為台灣最夯的 180 步頻超慢跑設計！內建節拍器小工具，並針對前腳掌落地最容易受傷的足底、阿基里斯腱與小腿設立專屬安全紅線。',
+    highlights: [
+      '內建 180 BPM 節拍器（可微調 160–200），打開就能跟著跑',
+      '「不喘紅線」：前次 RPE ≥ 7 自動提醒放慢回微笑步速',
+      '前腳掌三部位（足底／阿基里斯腱／小腿）≥ 4 分強制護足休養',
+      '新手前 2 週單次上限 ≤ 30 分鐘，防看劇跑太久導致足底發炎',
+    ],
+    requiresWatch: false,
+    watchLabel: '內建 180 節拍器，不需手錶',
+    workoutInputMode: 'slow_jog_rpe',
+    monitoredBodyParts: SLOW_JOG_BODY_PARTS,
+    safetyRedLines: {
+      initialProtectionWeeks: 2,
+      initialWeeksMaxDurationMinutes: 30,
+      maxComfortableRpe: 6,
+      painDowngradeThreshold: 4,
+      allowHrvOverridePain: false,
+    },
+    ui: {
+      hideTechnicalJargon: true,
+      showStravaIntegration: false,
+      primaryMetricLabel: '本週超慢跑完成度',
+      encouragementTone: 'gentle',
+      accentColor: 'teal',
+    },
+    onboardingQuestions: [
+      {
+        id: 'sj_stage',
+        fieldKey: 'slow_jog_stage',
+        title: '你目前的超慢跑階段是？',
+        subtitle: '新手前 2 週單次會鎖定在 30 分鐘內，讓小腿與足底先適應',
+        type: 'single_select',
+        required: true,
+        options: [
+          {
+            value: 'new_slow_jogger',
+            label: '剛入門超慢跑新手',
+            description: '前 2 週單次 ≤ 30 分鐘（鼓勵拆成早晚各 15 分）',
+          },
+          {
+            value: 'regular_slow_jogger',
+            label: '已跑一陣子、想規律維持',
+            description: '已習慣 180 步頻節奏，重視無傷持續進步',
+          },
+        ],
+      },
+      {
+        id: 'sj_surface',
+        fieldKey: 'slow_jog_surface',
+        title: '平常主要在哪種場地／裝備下超慢跑？',
+        subtitle: '這會影響足底與阿基里斯腱的避震照護建議',
+        type: 'single_select',
+        required: true,
+        options: [
+          {
+            value: 'indoor_barefoot',
+            label: '室內客廳・赤腳或薄瑜珈墊',
+            description: 'AI 會特別留意足底筋膜與阿基里斯腱緩衝提醒',
+          },
+          {
+            value: 'indoor_shoes',
+            label: '室內客廳・穿緩震運動鞋或厚墊',
+            description: '避震條件佳，保護足底與腳踝',
+          },
+          {
+            value: 'outdoor',
+            label: '戶外公園、操場或河濱步道',
+            description: '小步輕落地，享受戶外微笑步速',
+          },
+        ],
+      },
+      {
+        id: 'sj_days',
+        fieldKey: 'weekly_days',
+        title: '每週預計安排幾天超慢跑？',
+        subtitle: '穩定頻率比單次跑很久更重要',
+        type: 'single_select',
+        required: true,
+        options: [
+          { value: '3', label: '每週 3 天', description: '跑一天休一天，足底與小腿好修復' },
+          { value: '4', label: '每週 4 天（推薦）', description: '穩健建立有氧底子與代謝力' },
+          { value: '5', label: '每週 5 天', description: '規律追劇打卡，累積每週總時數' },
+          { value: '6', label: '每天分段輕鬆跑', description: '飯後或早晚各 15 分鐘無負擔' },
+        ],
+      },
+      {
+        id: 'sj_duration',
+        fieldKey: 'comfort_duration',
+        title: '目前一次「不喘、可邊跑邊聊天」可維持多久？',
+        subtitle: '保持微笑步速，做完不鐵腿的時間長度',
+        type: 'slider',
+        required: true,
+        min: 10,
+        max: 45,
+        step: 5,
+        defaultValue: 20,
+        unit: '分鐘',
+      },
+      {
+        id: 'sj_discomfort',
+        fieldKey: 'past_discomfort',
+        title: '練習後或平時，哪些部位最容易覺得緊繃？',
+        subtitle: '足底、阿基里斯腱與小腿是超慢跑最需盯防的三個重點部位',
+        type: 'multi_select',
+        required: true,
+        options: buildBodyPartQuestionOptions(SLOW_JOG_BODY_PARTS),
+      },
+    ],
+  },
+
   beginner_returner: {
     id: 'beginner_returner',
-    name: '零基礎／回鍋族',
+    name: '零基礎／回鍋跑者',
     shortName: '新手・回鍋',
     badge: '無需運動手錶',
     tagline: '不看複雜數據，安全養成無痛跑步習慣',
@@ -359,7 +700,7 @@ export function getPersonaConfig(
   if (personaId && personaId in PERSONA_CONFIGS) {
     return PERSONA_CONFIGS[personaId as PersonaId];
   }
-  return PERSONA_CONFIGS.beginner_returner;
+  return PERSONA_CONFIGS.wellness_starter;
 }
 
 export function getBodyPartOptionsForPersona(

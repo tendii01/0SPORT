@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Calendar, Clock, Flame, Gauge, Route, Trash2 } from 'lucide-react';
+import { Calendar, Clock, Flame, Footprints, Gauge, Route, Trash2 } from 'lucide-react';
 import { getPersonaConfig } from '@/config/personas';
 import { formatPace, getIntensityLabel } from '@/lib/rules-engine/red-lines';
 import type { PersonaId, WorkoutLog } from '@/types';
@@ -80,6 +80,12 @@ export function WorkoutHistoryList({
               <Flame className="w-3 h-3 text-amber-500" />
               RPE {w.rpe}/10
             </span>
+            {w.steps !== null && w.steps !== undefined && w.steps > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 px-2 py-1 font-medium">
+                <Footprints className="w-3 h-3" />
+                {w.steps.toLocaleString()} 步
+              </span>
+            )}
             {!hideJargon && w.distanceKm !== null && w.distanceKm !== undefined && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 px-2 py-1 font-medium">
                 <Route className="w-3 h-3" />
