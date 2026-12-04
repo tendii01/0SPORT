@@ -5,6 +5,18 @@ export const PERSONA_KNOWLEDGE_BASE: Record<PersonaId, PersonaKnowledgeBase> = {
     personaId: 'wellness_starter',
     intro:
       '給剛準備動起來的你：不用一開始就逼自己流大汗，用最溫和的動作、正確暖身與原型飲食，平安把習慣養起來就是滿分。',
+    visualGuideImage: '/images/academy/wellness_starter.jpg',
+    visualGuideCaption: '01 運動新手・3 分鐘安全暖身核心圖卡',
+    featuredVideos: [
+      {
+        id: 'ws_vid_zoey_warmup',
+        youtubeId: 'gwhIUZ3d83Y',
+        title: '5分鐘熱身｜居家跟練前必做，全程站立',
+        channel: '周六野 Zoey',
+        durationLabel: '5 分鐘',
+        description: '全程站立、無跳躍且對膝蓋友善，非常適合零基礎新手在健走或超慢跑前先暖身。',
+      },
+    ],
     trainingGuides: [
       {
         id: 'ws_warmup',
@@ -144,6 +156,18 @@ export const PERSONA_KNOWLEDGE_BASE: Record<PersonaId, PersonaKnowledgeBase> = {
     personaId: 'brisk_walking',
     intro:
       '健走是對膝蓋最友善、最容易持續一輩子的有氧運動。掌握正確落地滾動姿勢與餐後黃金時間，效果遠比盲目拼步數好得多。',
+    visualGuideImage: '/images/academy/brisk_walking.jpg',
+    visualGuideCaption: '02 健走族・護膝滾動健走姿勢圖卡',
+    featuredVideos: [
+      {
+        id: 'bw_vid_veronica_walk',
+        youtubeId: '68QcHGAqjUA',
+        title: '「正確走路」好重要！4個步驟快速矯正你的走路姿勢',
+        channel: '詹珞瑤 物理治療師 Veronica Rehab',
+        durationLabel: '姿勢矯正',
+        description: '由台灣物理治療師示範 4 個日常就能立刻上手的正確步態步驟，減少膝蓋與足底負擔。',
+      },
+    ],
     trainingGuides: [
       {
         id: 'bw_posture',
@@ -282,6 +306,18 @@ export const PERSONA_KNOWLEDGE_BASE: Record<PersonaId, PersonaKnowledgeBase> = {
     personaId: 'slow_jogging',
     intro:
       '台灣最受歡迎的 180 步頻超慢跑，精髓在於「不痠、不痛、不硬、不喘」。搭配內建節拍器與前腳掌護足要領，客廳追劇也能跑出健康。',
+    visualGuideImage: '/images/academy/slow_jogging.jpg',
+    visualGuideCaption: '03 超慢跑族・180 步頻核心四口訣圖卡',
+    featuredVideos: [
+      {
+        id: 'sj_vid_180bpm_30m',
+        youtubeId: 'YQGfUEv2ewo',
+        title: '節拍超慢跑 180bpm／30分鐘節拍器',
+        channel: '早安健康',
+        durationLabel: '30 分鐘',
+        description: '搭配經典 180 BPM 穩定節拍，在家點開就能直接跟著跑，記得新手前 2 週視體感跑 15–30 分即可。',
+      },
+    ],
     trainingGuides: [
       {
         id: 'sj_four_keys',
@@ -421,6 +457,18 @@ export const PERSONA_KNOWLEDGE_BASE: Record<PersonaId, PersonaKnowledgeBase> = {
     personaId: 'beginner_returner',
     intro:
       '給剛起步或重返跑道的你：別被「以前跑得多快」綁架，用跑走交替與安全呼吸打好肌腱地基，這次我們跑得無傷又長久。',
+    visualGuideImage: '/images/academy/beginner_returner.jpg',
+    visualGuideCaption: '04 跑步新手／回鍋族・跑走交替防傷術圖卡',
+    featuredVideos: [
+      {
+        id: 'br_vid_jerry_warmup_cooldown',
+        youtubeId: 'obutuOfK2yg',
+        title: '你會正確暖身及收操嗎？動態暖身＋收操教學',
+        channel: '哲睿 Jerry',
+        durationLabel: '暖身＋收操',
+        description: '完整示範跑前動態暖身與跑後收操伸展，幫新手與回鍋跑者把關節保護到位。',
+      },
+    ],
     trainingGuides: [
       {
         id: 'br_runwalk',
@@ -558,6 +606,18 @@ export const PERSONA_KNOWLEDGE_BASE: Record<PersonaId, PersonaKnowledgeBase> = {
     personaId: 'advanced_runner',
     intro:
       '給認真追求成績又想跑一輩子的進階跑者：補強手錶只看心肺 HRV 的盲區，用週期化課表、精準配速帶與科學補給，把每一公里訓練確實轉化成實力。',
+    visualGuideImage: '/images/academy/advanced_runner.jpg',
+    visualGuideCaption: '05 進階跑者・雙層防傷與週期化核心圖卡',
+    featuredVideos: [
+      {
+        id: 'adv_vid_jerry_10m_warmup',
+        youtubeId: 'TIJtdYjZX1k',
+        title: '只要10分鐘就提高跑步運動表現！跑前動態熱身',
+        channel: '哲睿 Jerry',
+        durationLabel: '10 分鐘',
+        description: '節奏跑、間歇跑或賽事起跑前必備的 10 分鐘動態暖身流程，喚醒神經徵召並降低拉傷風險。',
+      },
+    ],
     trainingGuides: [
       {
         id: 'adv_polarized',
@@ -696,6 +756,18 @@ export const PERSONA_KNOWLEDGE_BASE: Record<PersonaId, PersonaKnowledgeBase> = {
     personaId: 'yoga_mindful',
     intro:
       '瑜珈不是比誰折得深，而是學會傾聽關節與呼吸的界線。透過安全順位、聰明使用輔具與溫和舒壓飲食，讓每次上墊都成為真正的身心修復。',
+    visualGuideImage: '/images/academy/yoga_mindful.jpg',
+    visualGuideCaption: '06 瑜珈／伸展族・安全順位與舒壓呼吸圖卡',
+    featuredVideos: [
+      {
+        id: 'yg_vid_katie_bedtime',
+        youtubeId: 'P3O0TbJC3o8',
+        title: '27 分鐘睡前瑜伽伸展－釋放緊繃、消除壓力',
+        channel: '凱蒂瑜伽 Flow With Katie',
+        durationLabel: '27 分鐘',
+        description: '溫和步調、零手腕重壓，特別適合高壓疲勞日或睡前釋放肩頸與下背緊繃。',
+      },
+    ],
     trainingGuides: [
       {
         id: 'yg_wrist_back',

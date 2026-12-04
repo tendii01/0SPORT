@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { PERSONA_LIST } from './personas.ts';
 import { getPersonaKnowledgeBase } from './knowledge-base.ts';
@@ -6,13 +8,20 @@ import { buildFallbackAiReview } from '../lib/ai/gemini.ts';
 import { evaluateDailyDecision } from '../lib/rules-engine/evaluate.ts';
 import type { UserProfile } from '../types/index.ts';
 
-test('訓練學院知識庫：六大族群皆具備完整訓練教學、伸展清單、生理學、台灣外食與迷思破解', () => {
+test('訓練學院知識庫：六大族群皆具備 Canva 核心圖卡檔案、精選 YouTube 影片、訓練教學、伸展清單、生理學、台灣外食與迷思破解', () => {
   assert.equal(PERSONA_LIST.length, 6);
 
   for (const persona of PERSONA_LIST) {
     const kb = getPersonaKnowledgeBase(persona.id);
     assert.equal(kb.personaId, persona.id);
     assert.ok(kb.intro.length > 10);
+    assert.ok(kb.visualGuideImage.startsWith('/images/academy/'));
+    const diskPath = path.join(process.cwd(), 'public', kb.visualGuideImage);
+    assert.ok(fs.existsSync(diskPath), `Missing Canva image file: ${diskPath}`);
+    assert.ok(kb.featuredVideos.length >= 1, `${persona.id} featuredVideos`);
+    for (const v of kb.featuredVideos) {
+      assert.match(v.youtubeId, /^[a-zA-Z0-9_-]{11}$/);
+    }
     assert.ok(kb.trainingGuides.length >= 3, `${persona.id} trainingGuides`);
     assert.ok(kb.postWorkoutStretches.length >= 4, `${persona.id} stretches`);
     assert.ok(kb.physiologyConcepts.length >= 3, `${persona.id} physiology`);

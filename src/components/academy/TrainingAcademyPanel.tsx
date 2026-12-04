@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -9,26 +9,55 @@ import {
   Droplets,
   Flame,
   Info,
+  Loader2,
+  Maximize2,
+  PlayCircle,
+  Plus,
+  RotateCcw,
   Sparkles,
   Utensils,
+  X,
   XCircle,
 } from 'lucide-react';
+import { YouTubeVideoCard } from '@/components/academy/YouTubeVideoCard';
 import { getPersonaKnowledgeBase } from '@/config/knowledge-base';
 import { PERSONA_LIST, getPersonaConfig } from '@/config/personas';
-import type { PersonaId } from '@/types';
+import {
+  extractYouTubeVideoId,
+  getVisibleVideosForPersona,
+  readUserAcademyVideoPrefs,
+} from '@/lib/academy/videos';
+import type {
+  AcademyVideoItem,
+  PersonaId,
+  UserAcademyVideoPrefs,
+  UserProfile,
+} from '@/types';
 
 interface TrainingAcademyPanelProps {
-  currentPersonaId: PersonaId;
+  profile: UserProfile;
+  onSaveAcademyVideos?: (prefs: UserAcademyVideoPrefs) => Promise<void>;
 }
 
-type AcademyTopic = 'training' | 'physiology' | 'nutrition';
+type AcademyTopic = 'training' | 'videos' | 'physiology' | 'nutrition';
 
 export function TrainingAcademyPanel({
-  currentPersonaId,
+  profile,
+  onSaveAcademyVideos,
 }: TrainingAcademyPanelProps) {
+  const currentPersonaId = profile.personaId;
   const [selectedPersonaId, setSelectedPersonaId] =
     useState<PersonaId>(currentPersonaId);
   const [activeTopic, setActiveTopic] = useState<AcademyTopic>('training');
+  const [zoomImageOpen, setZoomImageOpen] = useState(false);
+
+  // 新增自訂 YouTube 影片表單狀態
+  const [showAddVideoForm, setShowAddVideoForm] = useState(false);
+  const [videoUrlInput, setVideoUrlInput] = useState('');
+  const [videoTitleInput, setVideoTitleInput] = useState('');
+  const [videoChannelInput, setVideoChannelInput] = useState('');
+  const [videoSaving, setVideoSaving] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedPersonaId(currentPersonaId);
@@ -37,6 +66,21 @@ export function TrainingAcademyPanel({
   const persona = getPersonaConfig(selectedPersonaId);
   const kb = getPersonaKnowledgeBase(selectedPersonaId);
   const accent = persona.ui.accentColor;
+
+  const videoPrefs = useMemo(
+    () => readUserAcademyVideoPrefs(profile),
+    [profile]
+  );
+
+  const { videos: visibleVideos, hiddenDefaultCount } = useMemo(
+    () =>
+      getVisibleVideosForPersona(
+        selectedPersonaId,
+        kb.featuredVideos,
+        videoPrefs
+      ),
+    [selectedPersonaId, kb.featuredVideos, videoPrefs]
+  );
 
   const activePillClass =
     accent === 'rose'
@@ -64,6 +108,118 @@ export function TrainingAcademyPanel({
       ? 'bg-amber-50 text-amber-800 border-amber-200'
       : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
+  const handleAddVideo = async () => {
+    if (!onSaveAcademyVideos) return;
+    setVideoError(null);
+
+    const youtubeId = extractYouTubeVideoId(videoUrlInput);
+    if (!youtubeId) {
+      setVideoError(
+        '請貼上有效的 YouTube 影片網址（例如 https://www.youtube.com/watch?v=... 或 https://youtu.be/...）'
+      );
+      return;
+    }
+
+    const existingCustom = videoPrefs.customByPersona[selectedPersonaId] ?? [];
+    if (visibleVideos.some((v) => v.youtubeId === youtubeId)) {
+      setVideoError('這支影片已經在清單中囉！');
+      return;
+    }
+
+    const newItem: AcademyVideoItem = {
+      id: `custom_${youtubeId}_${Date.now()}`,
+      youtubeId,
+      title: videoTitleInput.trim() || '我的收藏跟練影片',
+      channel: videoChannelInput.trim() || '自訂 YouTube 影片',
+      isCustom: true,
+    };
+
+    const nextPrefs: UserAcademyVideoPrefs = {
+      ...videoPrefs,
+      customByPersona: {
+        ...videoPrefs.customByPersona,
+        [selectedPersonaId]: [...existingCustom, newItem],
+      },
+    };
+
+    setVideoSaving(true);
+    try {
+      await onSaveAcademyVideos(nextPrefs);
+      setVideoUrlInput('');
+      setVideoTitleInput('');
+      setVideoChannelInput('');
+      setShowAddVideoForm(false);
+    } catch (err) {
+      setVideoError(
+        err instanceof Error ? err.message : '新增影片失敗，請稍後再試'
+      );
+    } finally {
+      setVideoSaving(false);
+    }
+  };
+
+  const handleRemoveVideo = async (video: AcademyVideoItem) => {
+    if (!onSaveAcademyVideos) return;
+    setVideoError(null);
+
+    let nextPrefs: UserAcademyVideoPrefs;
+    if (video.isCustom) {
+      const existingCustom = videoPrefs.customByPersona[selectedPersonaId] ?? [];
+      nextPrefs = {
+        ...videoPrefs,
+        customByPersona: {
+          ...videoPrefs.customByPersona,
+          [selectedPersonaId]: existingCustom.filter((v) => v.id !== video.id),
+        },
+      };
+    } else {
+      const existingHidden =
+        videoPrefs.hiddenDefaultIdsByPersona[selectedPersonaId] ?? [];
+      nextPrefs = {
+        ...videoPrefs,
+        hiddenDefaultIdsByPersona: {
+          ...videoPrefs.hiddenDefaultIdsByPersona,
+          [selectedPersonaId]: Array.from(
+            new Set([...existingHidden, video.id])
+          ),
+        },
+      };
+    }
+
+    setVideoSaving(true);
+    try {
+      await onSaveAcademyVideos(nextPrefs);
+    } catch (err) {
+      setVideoError(
+        err instanceof Error ? err.message : '移除影片失敗，請稍後再試'
+      );
+    } finally {
+      setVideoSaving(false);
+    }
+  };
+
+  const handleRestoreDefaults = async () => {
+    if (!onSaveAcademyVideos) return;
+    setVideoError(null);
+    const nextPrefs: UserAcademyVideoPrefs = {
+      ...videoPrefs,
+      hiddenDefaultIdsByPersona: {
+        ...videoPrefs.hiddenDefaultIdsByPersona,
+        [selectedPersonaId]: [],
+      },
+    };
+    setVideoSaving(true);
+    try {
+      await onSaveAcademyVideos(nextPrefs);
+    } catch (err) {
+      setVideoError(
+        err instanceof Error ? err.message : '恢復影片失敗，請稍後再試'
+      );
+    } finally {
+      setVideoSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -79,7 +235,7 @@ export function TrainingAcademyPanel({
           </span>
         </div>
         <p className="text-xs text-slate-500">
-          訓練教學、運動生理學、跑後伸展與台灣外食補給指南（可自由切換瀏覽其他族群）
+          核心視覺圖卡、YouTube 影片跟練、伸展、生理學與台灣飲食指南
         </p>
       </div>
 
@@ -120,19 +276,41 @@ export function TrainingAcademyPanel({
         </div>
       </div>
 
-      {/* Persona Intro Banner */}
-      <div className={`rounded-2xl border p-3.5 text-xs leading-relaxed ${softBadgeClass}`}>
-        <div className="flex items-start gap-2">
-          <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
+      {/* Canva 專屬核心視覺圖卡（支援點擊放大全螢幕檢視） */}
+      <div className="rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+        <button
+          type="button"
+          onClick={() => setZoomImageOpen(true)}
+          className="group relative block w-full text-left"
+          aria-label={`放大檢視：${kb.visualGuideCaption}`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={kb.visualGuideImage}
+            alt={kb.visualGuideCaption}
+            className="w-full aspect-video object-cover"
+          />
+          <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/75 text-white px-2.5 py-1 text-xs font-semibold backdrop-blur-sm group-hover:bg-slate-900 transition">
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>點圖放大</span>
+          </span>
+        </button>
+        <div className="px-3.5 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-start gap-2 text-xs text-slate-700 leading-relaxed">
+          <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <p className="font-medium">{kb.intro}</p>
         </div>
       </div>
 
-      {/* 3 Topic Sub-tabs */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
+      {/* 4 Topic Sub-tabs（2×2 手機友善大按鈕） */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
         {(
           [
             { id: 'training', label: '訓練與伸展', icon: BookOpen },
+            {
+              id: 'videos',
+              label: `影音跟練 (${visibleVideos.length})`,
+              icon: PlayCircle,
+            },
             { id: 'physiology', label: '生理學原理', icon: Brain },
             { id: 'nutrition', label: '飲食與迷思', icon: Utensils },
           ] as const
@@ -144,13 +322,13 @@ export function TrainingAcademyPanel({
               key={tab.id}
               type="button"
               onClick={() => setActiveTopic(tab.id)}
-              className={`flex items-center justify-center gap-1 rounded-xl py-2.5 px-2 text-xs font-bold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs font-bold transition ${
                 active
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{tab.label}</span>
             </button>
           );
@@ -244,7 +422,154 @@ export function TrainingAcademyPanel({
         </div>
       )}
 
-      {/* TAB 2: 運動生理學原理 */}
+      {/* TAB 2: YouTube 影音跟練專區（支援新增與刪除影片） */}
+      {activeTopic === 'videos' && (
+        <div className="space-y-3.5">
+          {/* 頂部新增影片與恢復預設操作列 */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs font-bold text-slate-700">
+              {persona.shortName}・教學跟練影片
+            </p>
+            <div className="flex items-center gap-1.5">
+              {hiddenDefaultCount > 0 && onSaveAcademyVideos && (
+                <button
+                  type="button"
+                  disabled={videoSaving}
+                  onClick={handleRestoreDefaults}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>恢復精選</span>
+                </button>
+              )}
+              {onSaveAcademyVideos && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddVideoForm((prev) => !prev);
+                    setVideoError(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 text-xs font-bold transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{showAddVideoForm ? '收合表單' : '新增影片'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 新增自訂 YouTube 影片表單 */}
+          {showAddVideoForm && onSaveAcademyVideos && (
+            <div className="rounded-3xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold text-slate-900">
+                  新增 YouTube 影片到「{persona.shortName}」清單
+                </p>
+                <p className="text-xs text-slate-500">
+                  貼上任一 YouTube 連結即可在 App 內直接播放，隨時可移除
+                </p>
+              </div>
+
+              <label className="space-y-1 block">
+                <span className="text-xs font-semibold text-slate-700 block">
+                  YouTube 影片網址（必填）
+                </span>
+                <input
+                  type="url"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  value={videoUrlInput}
+                  onChange={(e) => {
+                    setVideoUrlInput(e.target.value);
+                    setVideoError(null);
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="space-y-1 block">
+                  <span className="text-xs font-semibold text-slate-700 block">
+                    影片標題（選填）
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="例：10分鐘跑後伸展"
+                    value={videoTitleInput}
+                    onChange={(e) => setVideoTitleInput(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+                  />
+                </label>
+
+                <label className="space-y-1 block">
+                  <span className="text-xs font-semibold text-slate-700 block">
+                    頻道／老師（選填）
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="例：我的收藏頻道"
+                    value={videoChannelInput}
+                    onChange={(e) => setVideoChannelInput(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+                  />
+                </label>
+              </div>
+
+              {videoError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700">
+                  {videoError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={videoSaving}
+                onClick={handleAddVideo}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 text-xs font-bold transition disabled:opacity-60"
+              >
+                {videoSaving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>儲存影片中...</span>
+                  </>
+                ) : (
+                  <span>加入跟練清單</span>
+                )}
+              </button>
+            </div>
+          )}
+
+          {videoError && !showAddVideoForm && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700">
+              {videoError}
+            </div>
+          )}
+
+          {/* 影片清單 */}
+          {visibleVideos.length > 0 ? (
+            <div className="space-y-3">
+              {visibleVideos.map((video) => (
+                <YouTubeVideoCard
+                  key={video.id}
+                  video={video}
+                  removing={videoSaving}
+                  onRemove={onSaveAcademyVideos ? handleRemoveVideo : undefined}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-slate-50 border border-slate-200 p-6 text-center space-y-2">
+              <p className="text-sm font-bold text-slate-800">
+                目前此族群沒有顯示中的影片
+              </p>
+              <p className="text-xs text-slate-500">
+                可點擊上方「新增影片」貼上 YouTube 連結，或點「恢復精選」還原預設教學影片。
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: 運動生理學原理 */}
       {activeTopic === 'physiology' && (
         <div className="space-y-3">
           {kb.physiologyConcepts.map((concept) => (
@@ -268,7 +593,9 @@ export function TrainingAcademyPanel({
               </p>
 
               <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 space-y-1">
-                <p className="text-xs font-bold text-slate-700">為什麼這件事很重要？</p>
+                <p className="text-xs font-bold text-slate-700">
+                  為什麼這件事很重要？
+                </p>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   {concept.whyItMatters}
                 </p>
@@ -285,10 +612,9 @@ export function TrainingAcademyPanel({
         </div>
       )}
 
-      {/* TAB 3: 飲食指南、台灣外食組合 ＋ 常見營養迷思破解 */}
+      {/* TAB 4: 飲食指南、台灣外食組合 ＋ 常見營養迷思破解 */}
       {activeTopic === 'nutrition' && (
         <div className="space-y-4">
-          {/* 運動前 / 中 / 後 / 補水四原則 */}
           <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
             <div className="flex items-center gap-1.5">
               <Utensils className="w-4 h-4 text-sky-600" />
@@ -331,7 +657,6 @@ export function TrainingAcademyPanel({
             </div>
           </section>
 
-          {/* 台灣超商／日常快速搭配範例 */}
           <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
             <h3 className="text-sm font-bold text-slate-900">
               台灣日常／超商外食搭配範例
@@ -356,7 +681,6 @@ export function TrainingAcademyPanel({
             </div>
           </section>
 
-          {/* 台灣常見運動營養迷思破解 */}
           <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
             <div className="space-y-0.5">
               <h3 className="text-sm font-bold text-slate-900">
@@ -391,12 +715,44 @@ export function TrainingAcademyPanel({
             </div>
           </section>
 
-          {/* 溫和營養免責提醒 */}
           <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 flex items-start gap-2 text-xs text-slate-500 leading-relaxed">
             <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
             <span>
               本頁與 AI 復盤之飲食建議僅供一般健康族群運動營養參考；若有糖尿病、腎臟疾病、心血管用藥或特殊醫療飲食限制，請務必遵照醫師與專業營養師指示。
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Canva 圖卡全螢幕放大檢視燈箱 */}
+      {zoomImageOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-4"
+          onClick={() => setZoomImageOpen(false)}
+        >
+          <div
+            className="w-full max-w-3xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-white">
+              <p className="text-xs font-bold truncate pr-2">
+                {kb.visualGuideCaption}
+              </p>
+              <button
+                type="button"
+                onClick={() => setZoomImageOpen(false)}
+                className="inline-flex items-center gap-1 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <X className="w-4 h-4" />
+                <span>關閉</span>
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={kb.visualGuideImage}
+              alt={kb.visualGuideCaption}
+              className="w-full rounded-2xl shadow-2xl"
+            />
           </div>
         </div>
       )}

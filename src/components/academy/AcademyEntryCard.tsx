@@ -47,7 +47,7 @@ export function AcademyEntryCard({
             {persona.shortName}・專屬訓練學院
           </p>
           <p className="text-xs text-slate-600 leading-relaxed">
-            訓練教學、伸展清單、運動生理學與台灣飲食迷思破解
+            核心視覺圖卡、YouTube 跟練影片、伸展清單與飲食迷思
           </p>
         </div>
       </div>

@@ -39,6 +39,10 @@ import {
 } from '@/lib/guest-data';
 import { updateClientGuestProfile } from '@/lib/mock-auth';
 import {
+  ACADEMY_VIDEOS_KEY,
+  serializeUserAcademyVideoPrefs,
+} from '@/lib/academy/videos';
+import {
   PERSONAL_BIO_KEY,
   serializePersonalBio,
 } from '@/lib/profile/bio';
@@ -53,6 +57,7 @@ import type {
   PersonaId,
   PersonalBioProfile,
   RunnerSchedulePreferences,
+  UserAcademyVideoPrefs,
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
@@ -320,6 +325,41 @@ export function DashboardClient({
       onboardingAnswers: data.onboardingAnswers ?? {
         ...prev.onboardingAnswers,
         [PERSONAL_BIO_KEY]: serialized,
+      },
+    }));
+  };
+
+  // 訓練學院：新增或移除 YouTube 跟練影片（存入 profiles.onboarding_answers，免資料庫遷移）
+  const handleSaveAcademyVideos = async (videoPrefs: UserAcademyVideoPrefs) => {
+    const serialized = serializeUserAcademyVideoPrefs(videoPrefs);
+
+    if (isGuest) {
+      const updated = updateClientGuestProfile({
+        onboardingAnswers: {
+          ...profile.onboardingAnswers,
+          [ACADEMY_VIDEOS_KEY]: serialized,
+        },
+      });
+      setProfile(updated);
+      return;
+    }
+
+    const res = await fetch('/api/profile/videos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoPrefs }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || '儲存影片清單失敗，請稍後再試');
+    }
+
+    setProfile((prev) => ({
+      ...prev,
+      onboardingAnswers: data.onboardingAnswers ?? {
+        ...prev.onboardingAnswers,
+        [ACADEMY_VIDEOS_KEY]: serialized,
       },
     }));
   };
@@ -655,7 +695,10 @@ export function DashboardClient({
               />
             </>
           ) : (
-            <TrainingAcademyPanel currentPersonaId={profile.personaId} />
+            <TrainingAcademyPanel
+              profile={profile}
+              onSaveAcademyVideos={handleSaveAcademyVideos}
+            />
           )}
         </div>
       )}

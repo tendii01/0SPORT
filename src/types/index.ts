@@ -298,6 +298,23 @@ export interface NutritionMythCard {
   fact: string;
 }
 
+export interface AcademyVideoItem {
+  id: string;
+  youtubeId: string;
+  title: string;
+  channel: string;
+  durationLabel?: string;
+  description?: string;
+  isCustom?: boolean;
+}
+
+export interface UserAcademyVideoPrefs {
+  /** 各族群使用者自行新增的 YouTube 影片 */
+  customByPersona: Partial<Record<PersonaId, AcademyVideoItem[]>>;
+  /** 各族群使用者選擇移除／隱藏的預設精選影片 ID */
+  hiddenDefaultIdsByPersona: Partial<Record<PersonaId, string[]>>;
+}
+
 export type GenderOption = 'male' | 'female' | 'unspecified';
 
 export type LifestylePattern =
@@ -331,6 +348,11 @@ export interface PersonalBioProfile {
 export interface PersonaKnowledgeBase {
   personaId: PersonaId;
   intro: string;
+  /** Canva 匯出的專屬核心視覺圖卡路徑（public/images/academy/...） */
+  visualGuideImage: string;
+  visualGuideCaption: string;
+  /** 預設精選 YouTube 教學跟練影片 */
+  featuredVideos: AcademyVideoItem[];
   trainingGuides: TrainingGuideCard[];
   postWorkoutStretches: StretchRoutineItem[];
   physiologyConcepts: PhysiologyConceptCard[];

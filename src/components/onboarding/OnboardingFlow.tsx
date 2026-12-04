@@ -176,6 +176,12 @@ export function OnboardingFlow({
         initialProfile.onboardingAnswers.personal_bio;
     }
 
+    // 保留使用者於訓練學院自訂新增／移除的 YouTube 影片設定
+    if (initialProfile.onboardingAnswers?.academy_video_prefs) {
+      normalizedAnswers.academy_video_prefs =
+        initialProfile.onboardingAnswers.academy_video_prefs;
+    }
+
     const baselineWeeklyKm =
       selectedPersonaId === 'advanced_runner'
         ? Number(normalizedAnswers.current_weekly_km ?? 40)
