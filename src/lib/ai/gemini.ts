@@ -960,6 +960,50 @@ export function buildFallbackAiReview(
     recentWorkouts
   );
 
+  const todayPlan = safePlan[0];
+  const tomorrowPlan = safePlan[1];
+  let dailyNutritionTip = '';
+
+  if (decision.maxPainScore >= 4) {
+    dailyNutritionTip =
+      '局部痠痛修復期：今日多攝取優質蛋白（魚肉、豆腐、無糖豆漿、雞蛋）搭配富含 Omega-3（鮭魚／鯖魚）與維生素 C（芭樂、奇異果）的原型食物，減少油炸甜食並補滿水分，幫助肌腱消炎修復。';
+  } else if (profile.personaId === 'advanced_runner') {
+    if (todayPlan?.specialTag === '路跑賽事') {
+      dailyNutritionTip =
+        '賽事日補給：開跑前 2–3 小時吃低渣易消化碳水（三角飯糰或吐司）；賽中超過 75 分鐘每 40 分鐘補 1 包能量膠配水與電解質；完賽 30 分鐘內盡快補充碳水＋20–30g 蛋白質加速修復。';
+    } else if (
+      todayPlan?.specialTag === '賽前減量' ||
+      tomorrowPlan?.specialTag === '路跑賽事'
+    ) {
+      dailyNutritionTip =
+        '賽前補碳提醒：今明兩天可適度提高白飯、烏龍麵、地瓜等易消化碳水比例並多補水，避開生冷麻辣與過多高纖油炸，把肌肝醣穩穩存滿上起跑線。';
+    } else if (
+      todayPlan?.intensity === 'tempo' ||
+      todayPlan?.intensity === 'interval' ||
+      todayPlan?.intensity === 'long_run'
+    ) {
+      dailyNutritionTip =
+        '強度／長距離日補給：課表前 90 分鐘可吃飯糰或香蕉補足肝醣；跑後 30 分鐘內補充「碳水＋蛋白（如無糖豆漿＋香蕉＋茶葉蛋）」與電解質水，縮短下肢修復時間。';
+    } else {
+      dailyNutritionTip =
+        '輕鬆／恢復日飲食：以均衡原型食物與足量蛋白質為主，不必刻意暴補碳水；日常維持「體重 × 35 ml」分次補水，若睡眠偏弱可於晚餐補充深綠蔬菜與堅果（鎂）助眠。';
+    }
+  } else if (profile.personaId === 'yoga_mindful') {
+    dailyNutritionTip =
+      todayCheckin && (todayCheckin.sleepQuality <= 2 || todayCheckin.lifeStress >= 4)
+        ? '舒壓助眠飲食：練習前 2 小時保持輕食不脹氣，結束後喝杯溫開水或無糖溫豆漿／洋甘菊茶，晚餐多吃深綠蔬菜、毛豆或芝麻補鎂，幫自律神經安穩入睡。'
+        : '瑜珈輕盈補給：上墊前 2 小時避免大餐以免扭轉不適，練習後喝 250 ml 溫水並搭配溫熱原型食物（蒸蛋、豆腐、燙青菜），延續身心輕盈感。';
+  } else if (profile.personaId === 'brisk_walking') {
+    dailyNutritionTip =
+      '健走控糖餐盤：正餐採「先青菜 → 再豆魚蛋肉 → 最後全穀飯」順序，飯後 15–20 分鐘出門快走穩糖最有感；走完喝白開水或無糖豆漿即可，避免含糖飲料抵銷消耗。';
+  } else if (profile.personaId === 'slow_jogging') {
+    dailyNutritionTip =
+      '超慢跑輕補給：飯後間隔 45–60 分鐘再跑避免晃胃，室內冷氣房也記得每 15 分鐘抿口溫水；日常多吃香蕉、毛豆、深綠蔬菜補鉀與鎂，有效預防小腿緊繃抽筋。';
+  } else {
+    dailyNutritionTip =
+      '安心入門飲食：運動前微餓可吃半根香蕉防頭暈，30 分鐘內運動喝白開水即可不需運動飲料；結束後正常吃均衡正餐或超商「無糖豆漿＋茶葉蛋」溫和修復肌肉。';
+  }
+
   return {
     source: 'rule_engine_fallback',
     modelName: 'deterministic-coach-v1',
@@ -967,6 +1011,7 @@ export function buildFallbackAiReview(
     coachHeadline,
     dailyReview,
     injuryPreventionTip,
+    dailyNutritionTip,
     tomorrowAdjustment,
     sevenDayPlan: safePlan,
   };
@@ -1107,6 +1152,8 @@ export async function generateAiCoachReview(params: {
           dailyReview: parsed.dailyReview?.trim() || fallback.dailyReview,
           injuryPreventionTip:
             parsed.injuryPreventionTip?.trim() || fallback.injuryPreventionTip,
+          dailyNutritionTip:
+            parsed.dailyNutritionTip?.trim() || fallback.dailyNutritionTip,
           tomorrowAdjustment:
             parsed.tomorrowAdjustment?.trim() || fallback.tomorrowAdjustment,
           sevenDayPlan: safePlan,

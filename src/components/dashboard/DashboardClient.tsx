@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRightLeft,
+  BarChart3,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -24,6 +26,7 @@ import { WorkoutLogForm } from '@/components/workouts/WorkoutLogForm';
 import { WorkoutHistoryList } from '@/components/workouts/WorkoutHistoryList';
 import { WearableHub } from '@/components/integrations/WearableHub';
 import { TrendsPanel } from '@/components/analytics/TrendsPanel';
+import { TrainingAcademyPanel } from '@/components/academy/TrainingAcademyPanel';
 import { getPersonaConfig } from '@/config/personas';
 import {
   deleteGuestWorkout,
@@ -67,6 +70,9 @@ export function DashboardClient({
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [activeTab, setActiveTab] = useState<NavTabId>('dashboard');
+  const [trendsSubTab, setTrendsSubTab] = useState<'analytics' | 'academy'>(
+    'analytics'
+  );
   const [workoutEntryMode, setWorkoutEntryMode] = useState<
     'none' | 'import' | 'manual'
   >('none');
@@ -260,6 +266,14 @@ export function DashboardClient({
     }));
   };
 
+  const handleOpenAcademy = () => {
+    setTrendsSubTab('academy');
+    setActiveTab('trends');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   // 訪客模式下提供一鍵切換三大族群預覽
   const handleQuickSwitchGuestPersona = (targetId: PersonaId) => {
     if (!isGuest || targetId === profile.personaId) return;
@@ -369,6 +383,7 @@ export function DashboardClient({
             decision={liveDecision}
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => setActiveTab('workouts')}
+            onOpenAcademy={handleOpenAcademy}
           />
         ) : profile.personaId === 'yoga_mindful' ? (
           <YogaDashboard
@@ -379,6 +394,7 @@ export function DashboardClient({
             plannedIntensity={plannedIntensity}
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => setActiveTab('workouts')}
+            onOpenAcademy={handleOpenAcademy}
           />
         ) : profile.personaId === 'wellness_starter' ||
           profile.personaId === 'brisk_walking' ||
@@ -391,6 +407,7 @@ export function DashboardClient({
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => setActiveTab('workouts')}
             onUpgradeStarter={handleUpgradeStarter}
+            onOpenAcademy={handleOpenAcademy}
           />
         ) : (
           <AdvancedDashboard
@@ -409,6 +426,7 @@ export function DashboardClient({
               setActiveTab('workouts');
             }}
             onSaveSchedulePreferences={handleSaveSchedulePreferences}
+            onOpenAcademy={handleOpenAcademy}
           />
         ))}
 
@@ -538,19 +556,53 @@ export function DashboardClient({
 
       {activeTab === 'trends' && (
         <div className="px-5 py-5 space-y-4">
-          <div className="space-y-0.5">
-            <h2 className="text-lg font-bold tracking-tight text-slate-900">
-              訓練負荷與傷痛趨勢
-            </h2>
-            <p className="text-xs text-slate-500">
-              整合近 4 週累積負荷、近 7 天局部痠痛熱度與 RPE 變化曲線
-            </p>
+          {/* 數據趨勢 / 訓練學院 雙分頁切換器（維持底欄 5 個分頁不擁擠） */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
+            <button
+              type="button"
+              onClick={() => setTrendsSubTab('analytics')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                trendsSubTab === 'analytics'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 shrink-0" />
+              <span>數據趨勢</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrendsSubTab('academy')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                trendsSubTab === 'academy'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>訓練學院</span>
+            </button>
           </div>
-          <TrendsPanel
-            profile={profile}
-            checkins={recentCheckins}
-            workouts={workouts}
-          />
+
+          {trendsSubTab === 'analytics' ? (
+            <>
+              <div className="space-y-0.5">
+                <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                  訓練負荷與傷痛趨勢
+                </h2>
+                <p className="text-xs text-slate-500">
+                  整合近 4 週累積負荷、近 7 天局部痠痛熱度與 RPE 變化曲線
+                </p>
+              </div>
+              <TrendsPanel
+                profile={profile}
+                checkins={recentCheckins}
+                workouts={workouts}
+              />
+            </>
+          ) : (
+            <TrainingAcademyPanel currentPersonaId={profile.personaId} />
+          )}
         </div>
       )}
 

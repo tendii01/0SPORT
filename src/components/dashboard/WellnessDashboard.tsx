@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
 import { MetronomeWidget } from '@/components/tools/MetronomeWidget';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
@@ -29,6 +30,7 @@ interface WellnessDashboardProps {
   onGoToCheckin: () => void;
   onGoToWorkouts: () => void;
   onUpgradeStarter?: (target: 'brisk_walking' | 'slow_jogging') => Promise<void>;
+  onOpenAcademy?: () => void;
 }
 
 export function WellnessDashboard({
@@ -39,6 +41,7 @@ export function WellnessDashboard({
   onGoToCheckin,
   onGoToWorkouts,
   onUpgradeStarter,
+  onOpenAcademy,
 }: WellnessDashboardProps) {
   const persona = getPersonaConfig(profile.personaId);
   const isStarter = profile.personaId === 'wellness_starter';
@@ -459,6 +462,13 @@ export function WellnessDashboard({
         todayCheckin={todayCheckin}
         recentWorkouts={recentWorkouts}
       />
+
+      {onOpenAcademy && (
+        <AcademyEntryCard
+          personaId={profile.personaId}
+          onOpenAcademy={onOpenAcademy}
+        />
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
@@ -24,6 +25,7 @@ interface BeginnerDashboardProps {
   decision: ExtendedDailyDecision;
   onGoToCheckin: () => void;
   onGoToWorkouts: () => void;
+  onOpenAcademy?: () => void;
 }
 
 export function BeginnerDashboard({
@@ -33,6 +35,7 @@ export function BeginnerDashboard({
   decision,
   onGoToCheckin,
   onGoToWorkouts,
+  onOpenAcademy,
 }: BeginnerDashboardProps) {
   const persona = getPersonaConfig('beginner_returner');
   const stage = String(profile.onboardingAnswers.runner_stage ?? 'pure_beginner');
@@ -296,6 +299,13 @@ export function BeginnerDashboard({
         todayCheckin={todayCheckin}
         recentWorkouts={recentWorkouts}
       />
+
+      {onOpenAcademy && (
+        <AcademyEntryCard
+          personaId={profile.personaId}
+          onOpenAcademy={onOpenAcademy}
+        />
+      )}
     </div>
   );
 }

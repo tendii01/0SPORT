@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Utensils,
 } from 'lucide-react';
 import { SchedulePreferencesPanel } from '@/components/ai/SchedulePreferencesPanel';
 import { getPersonaConfig } from '@/config/personas';
@@ -38,7 +39,7 @@ interface CachedAiReview {
 }
 
 function getReviewCacheKey(userId: string, personaId: string): string {
-  return `runsense_ai_review_v1_${userId}_${personaId}`;
+  return `runsense_ai_review_v2_${userId}_${personaId}`;
 }
 
 export function AiCoachSection({
@@ -326,6 +327,18 @@ export function AiCoachSection({
                 {review.injuryPreventionTip}
               </p>
             </div>
+
+            {review.dailyNutritionTip && (
+              <div className="rounded-2xl bg-sky-50/75 border border-sky-200/80 p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-sky-950">
+                  <Utensils className="w-3.5 h-3.5 text-sky-600" />
+                  <span>今日飲食與水分補給建議</span>
+                </div>
+                <p className="text-xs leading-relaxed text-sky-950/90">
+                  {review.dailyNutritionTip}
+                </p>
+              </div>
+            )}
 
             <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">

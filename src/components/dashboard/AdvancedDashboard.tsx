@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
+import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
@@ -34,6 +35,7 @@ interface AdvancedDashboardProps {
   onGoToWorkouts: () => void;
   onOpenStravaNotice: () => void;
   onSaveSchedulePreferences?: (prefs: RunnerSchedulePreferences) => Promise<void>;
+  onOpenAcademy?: () => void;
 }
 
 const RACE_LABELS: Record<string, string> = {
@@ -60,6 +62,7 @@ export function AdvancedDashboard({
   onGoToWorkouts,
   onOpenStravaNotice,
   onSaveSchedulePreferences,
+  onOpenAcademy,
 }: AdvancedDashboardProps) {
   const persona = getPersonaConfig('advanced_runner');
   const baselineKm =
@@ -398,6 +401,14 @@ export function AdvancedDashboard({
         plannedIntensity={plannedIntensity}
         onSaveSchedulePreferences={onSaveSchedulePreferences}
       />
+
+      {/* 族群專屬訓練學院快速入口 */}
+      {onOpenAcademy && (
+        <AcademyEntryCard
+          personaId={profile.personaId}
+          onOpenAcademy={onOpenAcademy}
+        />
+      )}
     </div>
   );
 }

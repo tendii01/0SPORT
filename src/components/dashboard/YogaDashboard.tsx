@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
@@ -30,6 +31,7 @@ interface YogaDashboardProps {
   plannedIntensity?: WorkoutIntensity;
   onGoToCheckin: () => void;
   onGoToWorkouts: () => void;
+  onOpenAcademy?: () => void;
 }
 
 export function YogaDashboard({
@@ -40,6 +42,7 @@ export function YogaDashboard({
   plannedIntensity,
   onGoToCheckin,
   onGoToWorkouts,
+  onOpenAcademy,
 }: YogaDashboardProps) {
   const persona = getPersonaConfig('yoga_mindful');
   const weeklyTargetDays = Number(profile.onboardingAnswers.weekly_days ?? 2);
@@ -293,6 +296,13 @@ export function YogaDashboard({
         recentWorkouts={recentWorkouts}
         plannedIntensity={plannedIntensity}
       />
+
+      {onOpenAcademy && (
+        <AcademyEntryCard
+          personaId={profile.personaId}
+          onOpenAcademy={onOpenAcademy}
+        />
+      )}
     </div>
   );
 }

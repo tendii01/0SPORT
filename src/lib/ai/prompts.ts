@@ -85,6 +85,8 @@ export function buildSystemInstruction(profile: UserProfile): string {
       coachHeadline: '15–22 字精煉復盤標題',
       dailyReview: '2–3 句整合今日局部痠痛、睡眠／生活壓力與近期紀錄的個人化復盤',
       injuryPreventionTip: '1–2 句具體可執行的防受傷／關節照護或伸展建議',
+      dailyNutritionTip:
+        '1–2 句結合今日強度、賽事／減量、局部痠痛抗發炎或睡眠壓力的今日飲食與補水建議（舉台灣日常／超商容易買到的原型食物範例）',
       tomorrowAdjustment: '1–2 句明日課表微調說明，嚴格遵守安全紅線與排課條件',
       sevenDayPlan: [samplePlanItem],
     }),

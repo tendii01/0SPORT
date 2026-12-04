@@ -255,8 +255,63 @@ export interface AiCoachReview {
   coachHeadline: string;
   dailyReview: string;
   injuryPreventionTip: string;
+  dailyNutritionTip?: string;
   tomorrowAdjustment: string;
   sevenDayPlan: SevenDayPlanItem[];
+}
+
+export interface TrainingGuideCard {
+  id: string;
+  title: string;
+  tag: string;
+  summary: string;
+  steps: string[];
+  caution?: string;
+}
+
+export interface StretchRoutineItem {
+  id: string;
+  name: string;
+  targetArea: string;
+  duration: string;
+  howTo: string;
+}
+
+export interface PhysiologyConceptCard {
+  id: string;
+  title: string;
+  badge: string;
+  summary: string;
+  whyItMatters: string;
+  takeaway: string;
+}
+
+export interface NutritionComboItem {
+  timing: string;
+  example: string;
+  benefit: string;
+}
+
+export interface NutritionMythCard {
+  id: string;
+  myth: string;
+  fact: string;
+}
+
+export interface PersonaKnowledgeBase {
+  personaId: PersonaId;
+  intro: string;
+  trainingGuides: TrainingGuideCard[];
+  postWorkoutStretches: StretchRoutineItem[];
+  physiologyConcepts: PhysiologyConceptCard[];
+  nutritionGuide: {
+    preWorkout: string;
+    duringWorkout: string;
+    postWorkout: string;
+    hydration: string;
+    taiwanQuickCombos: NutritionComboItem[];
+    myths: NutritionMythCard[];
+  };
 }
 
 export type WearableProviderId = 'strava' | 'garmin' | 'coros';
