@@ -36,6 +36,7 @@ interface AdvancedDashboardProps {
   onOpenStravaNotice: () => void;
   onSaveSchedulePreferences?: (prefs: RunnerSchedulePreferences) => Promise<void>;
   onOpenAcademy?: () => void;
+  onGoToProfileBio?: () => void;
 }
 
 const RACE_LABELS: Record<string, string> = {
@@ -63,6 +64,7 @@ export function AdvancedDashboard({
   onOpenStravaNotice,
   onSaveSchedulePreferences,
   onOpenAcademy,
+  onGoToProfileBio,
 }: AdvancedDashboardProps) {
   const persona = getPersonaConfig('advanced_runner');
   const baselineKm =
@@ -400,6 +402,7 @@ export function AdvancedDashboard({
         recentWorkouts={recentWorkouts}
         plannedIntensity={plannedIntensity}
         onSaveSchedulePreferences={onSaveSchedulePreferences}
+        onGoToProfileBio={onGoToProfileBio}
       />
 
       {/* 族群專屬訓練學院快速入口 */}

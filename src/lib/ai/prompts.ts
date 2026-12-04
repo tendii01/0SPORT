@@ -2,6 +2,14 @@ import { getBodyPartLabel, getPersonaConfig } from '../../config/personas.ts';
 import type { ExtendedDailyDecision } from '../rules-engine/evaluate.ts';
 import { formatPace, getIntensityLabel } from '../rules-engine/red-lines.ts';
 import {
+  computePersonalBioMetrics,
+  getGenderLabel,
+  getLifestyleLabel,
+  getWorkoutTimeLabel,
+  hasAnyPersonalBio,
+  readPersonalBio,
+} from '../profile/bio.ts';
+import {
   computeRunnerPaceZones,
   formatWeekdayZh,
   getDateScheduleConstraint,
@@ -80,6 +88,7 @@ export function buildSystemInstruction(profile: UserProfile): string {
     `【語氣設定】${toneRule}`,
     `【詞彙規範】${jargonRule}`,
     `【族群限制】${domainRule}`,
+    '【個人身體與作息客製】若輸入包含 `PERSONAL_BIO_AND_LIFESTYLE`，請將其自然融入復盤、防傷與今日飲食建議（例如：依體重帶出具體飲水 ml 數與蛋白質範圍、依年齡重視暖身與恢復間隔、久坐上班族提醒髖屈肌與肩頸伸展、輪班熬夜者彈性調整恢復、晚間運動者避開咖啡因並建議好消化輕食；切勿對身高體重做任何負面身材評價）。',
     '【輸出格式】請一律使用繁體中文（台灣慣用語），嚴格回傳合法 JSON 物件，不要加上 markdown code fence 或多餘說明，欄位如下：',
     JSON.stringify({
       coachHeadline: '15–22 字精煉復盤標題',
@@ -207,6 +216,33 @@ export function buildUserPrompt(ctx: AiPromptContext): string {
           : '未指定',
       preferredQualityDays: runnerPrefs.qualityWeekdays.map(formatWeekdayZh),
       upcomingSpecialEvents: runnerPrefs.specialEvents,
+    };
+  }
+
+  const bio = readPersonalBio(profile);
+  if (hasAnyPersonalBio(bio)) {
+    const bioMetrics = computePersonalBioMetrics(bio);
+    payload.PERSONAL_BIO_AND_LIFESTYLE = {
+      age: bio.age ?? undefined,
+      gender: bio.gender && bio.gender !== 'unspecified' ? getGenderLabel(bio.gender) : undefined,
+      heightCm: bio.heightCm ?? undefined,
+      weightKg: bio.weightKg ?? undefined,
+      lifestyle: bio.lifestyle ? getLifestyleLabel(bio.lifestyle) : undefined,
+      preferredWorkoutTime: bio.preferredWorkoutTime
+        ? getWorkoutTimeLabel(bio.preferredWorkoutTime)
+        : undefined,
+      estimatedMaxHrBpm:
+        !persona.ui.hideTechnicalJargon && bioMetrics.estimatedMaxHr
+          ? bioMetrics.estimatedMaxHr
+          : undefined,
+      dailyWaterTargetMl:
+        bioMetrics.dailyWaterMinMl && bioMetrics.dailyWaterMaxMl
+          ? `${bioMetrics.dailyWaterMinMl}–${bioMetrics.dailyWaterMaxMl} ml`
+          : undefined,
+      dailyProteinTargetG:
+        bioMetrics.dailyProteinMinG && bioMetrics.dailyProteinMaxG
+          ? `${bioMetrics.dailyProteinMinG}–${bioMetrics.dailyProteinMaxG} g`
+          : undefined,
     };
   }
 

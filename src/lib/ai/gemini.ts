@@ -7,6 +7,10 @@ import {
   getIntensityLabel,
 } from '../rules-engine/red-lines.ts';
 import {
+  computePersonalBioMetrics,
+  readPersonalBio,
+} from '../profile/bio.ts';
+import {
   computeRunnerPaceZones,
   estimateDistanceKm,
   estimateDurationFromDistance,
@@ -1002,6 +1006,29 @@ export function buildFallbackAiReview(
   } else {
     dailyNutritionTip =
       '安心入門飲食：運動前微餓可吃半根香蕉防頭暈，30 分鐘內運動喝白開水即可不需運動飲料；結束後正常吃均衡正餐或超商「無糖豆漿＋茶葉蛋」溫和修復肌肉。';
+  }
+
+  // 若使用者已選填體重或運動時段，自動加上專屬量化補水／蛋白／時段提醒
+  const bio = readPersonalBio(profile);
+  const bioMetrics = computePersonalBioMetrics(bio);
+  const personalAddons: string[] = [];
+  if (bioMetrics.dailyWaterMinMl && bioMetrics.dailyWaterMaxMl) {
+    personalAddons.push(
+      `依你的體重，今日建議總飲水約 ${bioMetrics.dailyWaterMinMl.toLocaleString()}–${bioMetrics.dailyWaterMaxMl.toLocaleString()} ml`
+    );
+  }
+  if (bioMetrics.dailyProteinMinG && bioMetrics.dailyProteinMaxG) {
+    personalAddons.push(
+      `每日蛋白質目標約 ${bioMetrics.dailyProteinMinG}–${bioMetrics.dailyProteinMaxG} g`
+    );
+  }
+  if (bio.preferredWorkoutTime === 'night') {
+    personalAddons.push('晚間運動請避開咖啡因並以溫熱好消化輕食收尾');
+  } else if (bio.preferredWorkoutTime === 'morning') {
+    personalAddons.push('晨練前先喝 200 ml 溫水再出門更順暢');
+  }
+  if (personalAddons.length > 0) {
+    dailyNutritionTip = `${dailyNutritionTip}（${personalAddons.join('；')}。）`;
   }
 
   return {

@@ -32,6 +32,7 @@ interface YogaDashboardProps {
   onGoToCheckin: () => void;
   onGoToWorkouts: () => void;
   onOpenAcademy?: () => void;
+  onGoToProfileBio?: () => void;
 }
 
 export function YogaDashboard({
@@ -43,6 +44,7 @@ export function YogaDashboard({
   onGoToCheckin,
   onGoToWorkouts,
   onOpenAcademy,
+  onGoToProfileBio,
 }: YogaDashboardProps) {
   const persona = getPersonaConfig('yoga_mindful');
   const weeklyTargetDays = Number(profile.onboardingAnswers.weekly_days ?? 2);
@@ -295,6 +297,7 @@ export function YogaDashboard({
         todayCheckin={todayCheckin}
         recentWorkouts={recentWorkouts}
         plannedIntensity={plannedIntensity}
+        onGoToProfileBio={onGoToProfileBio}
       />
 
       {onOpenAcademy && (

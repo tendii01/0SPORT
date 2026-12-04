@@ -13,6 +13,11 @@ import {
 import { SchedulePreferencesPanel } from '@/components/ai/SchedulePreferencesPanel';
 import { getPersonaConfig } from '@/config/personas';
 import { getTodayDateString } from '@/lib/guest-data';
+import {
+  PERSONAL_BIO_KEY,
+  hasAnyPersonalBio,
+  readPersonalBio,
+} from '@/lib/profile/bio';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
 import { SCHEDULE_PREFS_KEY } from '@/lib/schedule/preferences';
 import type {
@@ -30,6 +35,7 @@ interface AiCoachSectionProps {
   recentWorkouts: WorkoutLog[];
   plannedIntensity?: WorkoutIntensity;
   onSaveSchedulePreferences?: (prefs: RunnerSchedulePreferences) => Promise<void>;
+  onGoToProfileBio?: () => void;
 }
 
 interface CachedAiReview {
@@ -48,17 +54,19 @@ export function AiCoachSection({
   recentWorkouts,
   plannedIntensity,
   onSaveSchedulePreferences,
+  onGoToProfileBio,
 }: AiCoachSectionProps) {
   const persona = getPersonaConfig(profile.personaId);
   const hideJargon = persona.ui.hideTechnicalJargon;
   const accent = persona.ui.accentColor;
+  const hasBio = hasAnyPersonalBio(readPersonalBio(profile));
 
   const [review, setReview] = useState<AiCoachReview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [staleNotice, setStaleNotice] = useState(false);
 
-  // 當體感回報、訓練紀錄或排課條件變動且已有復盤時，提示可重新產生最新復盤
+  // 當體感回報、訓練紀錄、排課條件或個人身體作息變動且已有復盤時，提示可重新產生最新復盤
   const contextSignature = JSON.stringify({
     personaId: profile.personaId,
     checkinId: todayCheckin?.id ?? null,
@@ -69,6 +77,7 @@ export function AiCoachSection({
     workoutsCount: recentWorkouts.length,
     plannedIntensity: plannedIntensity ?? null,
     schedulePrefs: profile.onboardingAnswers?.[SCHEDULE_PREFS_KEY] ?? null,
+    personalBio: profile.onboardingAnswers?.[PERSONAL_BIO_KEY] ?? null,
   });
 
   const lastGeneratedSignatureRef = useRef<string | null>(null);
@@ -236,6 +245,20 @@ export function AiCoachSection({
           recentWorkouts={recentWorkouts}
           onSavePreferences={onSaveSchedulePreferences}
         />
+      )}
+
+      {/* 尚未填寫個人身體／作息檔案時的溫和非強制提示 */}
+      {!hasBio && onGoToProfileBio && (
+        <button
+          type="button"
+          onClick={onGoToProfileBio}
+          className="w-full text-left rounded-2xl bg-sky-50/70 hover:bg-sky-50 border border-sky-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-sky-900 transition"
+        >
+          <span>
+            選填身高、體重與作息，讓飲食補水與恢復建議更精準
+          </span>
+          <span className="font-bold text-sky-700 shrink-0">去補充 →</span>
+        </button>
       )}
 
       {/* Initial CTA when no review generated yet */}

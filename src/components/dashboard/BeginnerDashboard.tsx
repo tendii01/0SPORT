@@ -26,6 +26,7 @@ interface BeginnerDashboardProps {
   onGoToCheckin: () => void;
   onGoToWorkouts: () => void;
   onOpenAcademy?: () => void;
+  onGoToProfileBio?: () => void;
 }
 
 export function BeginnerDashboard({
@@ -36,6 +37,7 @@ export function BeginnerDashboard({
   onGoToCheckin,
   onGoToWorkouts,
   onOpenAcademy,
+  onGoToProfileBio,
 }: BeginnerDashboardProps) {
   const persona = getPersonaConfig('beginner_returner');
   const stage = String(profile.onboardingAnswers.runner_stage ?? 'pure_beginner');
@@ -298,6 +300,7 @@ export function BeginnerDashboard({
         profile={profile}
         todayCheckin={todayCheckin}
         recentWorkouts={recentWorkouts}
+        onGoToProfileBio={onGoToProfileBio}
       />
 
       {onOpenAcademy && (

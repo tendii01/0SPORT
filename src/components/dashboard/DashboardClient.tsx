@@ -27,6 +27,7 @@ import { WorkoutHistoryList } from '@/components/workouts/WorkoutHistoryList';
 import { WearableHub } from '@/components/integrations/WearableHub';
 import { TrendsPanel } from '@/components/analytics/TrendsPanel';
 import { TrainingAcademyPanel } from '@/components/academy/TrainingAcademyPanel';
+import { PersonalBioCard } from '@/components/profile/PersonalBioCard';
 import { getPersonaConfig } from '@/config/personas';
 import {
   deleteGuestWorkout,
@@ -37,6 +38,10 @@ import {
   saveGuestPlannedIntensity,
 } from '@/lib/guest-data';
 import { updateClientGuestProfile } from '@/lib/mock-auth';
+import {
+  PERSONAL_BIO_KEY,
+  serializePersonalBio,
+} from '@/lib/profile/bio';
 import { evaluateDailyDecision } from '@/lib/rules-engine/evaluate';
 import {
   SCHEDULE_PREFS_KEY,
@@ -46,6 +51,7 @@ import type {
   DailyCheckin,
   OnboardingAnswerValue,
   PersonaId,
+  PersonalBioProfile,
   RunnerSchedulePreferences,
   UserProfile,
   WorkoutIntensity,
@@ -73,6 +79,7 @@ export function DashboardClient({
   const [trendsSubTab, setTrendsSubTab] = useState<'analytics' | 'academy'>(
     'analytics'
   );
+  const [openBioOnProfile, setOpenBioOnProfile] = useState(false);
   const [workoutEntryMode, setWorkoutEntryMode] = useState<
     'none' | 'import' | 'manual'
   >('none');
@@ -274,6 +281,49 @@ export function DashboardClient({
     }
   };
 
+  const handleGoToProfileBio = () => {
+    setOpenBioOnProfile(true);
+    setActiveTab('profile');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // 全族群選填：儲存個人身體與作息檔案（免資料庫遷移）
+  const handleSavePersonalBio = async (bio: PersonalBioProfile) => {
+    const serialized = serializePersonalBio(bio);
+
+    if (isGuest) {
+      const updated = updateClientGuestProfile({
+        onboardingAnswers: {
+          ...profile.onboardingAnswers,
+          [PERSONAL_BIO_KEY]: serialized,
+        },
+      });
+      setProfile(updated);
+      return;
+    }
+
+    const res = await fetch('/api/profile/bio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bio }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || '儲存個人檔案失敗，請稍後再試');
+    }
+
+    setProfile((prev) => ({
+      ...prev,
+      onboardingAnswers: data.onboardingAnswers ?? {
+        ...prev.onboardingAnswers,
+        [PERSONAL_BIO_KEY]: serialized,
+      },
+    }));
+  };
+
   // 訪客模式下提供一鍵切換三大族群預覽
   const handleQuickSwitchGuestPersona = (targetId: PersonaId) => {
     if (!isGuest || targetId === profile.personaId) return;
@@ -384,6 +434,7 @@ export function DashboardClient({
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => setActiveTab('workouts')}
             onOpenAcademy={handleOpenAcademy}
+            onGoToProfileBio={handleGoToProfileBio}
           />
         ) : profile.personaId === 'yoga_mindful' ? (
           <YogaDashboard
@@ -395,6 +446,7 @@ export function DashboardClient({
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => setActiveTab('workouts')}
             onOpenAcademy={handleOpenAcademy}
+            onGoToProfileBio={handleGoToProfileBio}
           />
         ) : profile.personaId === 'wellness_starter' ||
           profile.personaId === 'brisk_walking' ||
@@ -408,6 +460,7 @@ export function DashboardClient({
             onGoToWorkouts={() => setActiveTab('workouts')}
             onUpgradeStarter={handleUpgradeStarter}
             onOpenAcademy={handleOpenAcademy}
+            onGoToProfileBio={handleGoToProfileBio}
           />
         ) : (
           <AdvancedDashboard
@@ -427,6 +480,7 @@ export function DashboardClient({
             }}
             onSaveSchedulePreferences={handleSaveSchedulePreferences}
             onOpenAcademy={handleOpenAcademy}
+            onGoToProfileBio={handleGoToProfileBio}
           />
         ))}
 
@@ -625,6 +679,13 @@ export function DashboardClient({
               </span>
             </div>
           </div>
+
+          {/* 選填：個人身體與作息檔案（全族群共用，讓 AI 復盤與飲食更精準） */}
+          <PersonalBioCard
+            profile={profile}
+            defaultOpen={openBioOnProfile}
+            onSaveBio={handleSavePersonalBio}
+          />
 
           {/* PWA Add to Home Screen Tip */}
           <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-1.5">

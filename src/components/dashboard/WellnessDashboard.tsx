@@ -31,6 +31,7 @@ interface WellnessDashboardProps {
   onGoToWorkouts: () => void;
   onUpgradeStarter?: (target: 'brisk_walking' | 'slow_jogging') => Promise<void>;
   onOpenAcademy?: () => void;
+  onGoToProfileBio?: () => void;
 }
 
 export function WellnessDashboard({
@@ -42,6 +43,7 @@ export function WellnessDashboard({
   onGoToWorkouts,
   onUpgradeStarter,
   onOpenAcademy,
+  onGoToProfileBio,
 }: WellnessDashboardProps) {
   const persona = getPersonaConfig(profile.personaId);
   const isStarter = profile.personaId === 'wellness_starter';
@@ -461,6 +463,7 @@ export function WellnessDashboard({
         profile={profile}
         todayCheckin={todayCheckin}
         recentWorkouts={recentWorkouts}
+        onGoToProfileBio={onGoToProfileBio}
       />
 
       {onOpenAcademy && (

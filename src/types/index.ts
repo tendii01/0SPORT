@@ -298,6 +298,36 @@ export interface NutritionMythCard {
   fact: string;
 }
 
+export type GenderOption = 'male' | 'female' | 'unspecified';
+
+export type LifestylePattern =
+  | 'sedentary_office'
+  | 'standing_active'
+  | 'shift_or_late_night'
+  | 'flexible';
+
+export type PreferredWorkoutTime =
+  | 'morning'
+  | 'noon'
+  | 'evening'
+  | 'night'
+  | 'varies';
+
+export interface PersonalBioProfile {
+  /** 年齡（歲，選填 12–99） */
+  age?: number | null;
+  /** 性別（選填，用於鐵質／恢復等生理參考） */
+  gender?: GenderOption | null;
+  /** 身高 (cm，選填 100–230) */
+  heightCm?: number | null;
+  /** 體重 (kg，選填 30–200) */
+  weightKg?: number | null;
+  /** 日常生活作息型態（選填） */
+  lifestyle?: LifestylePattern | null;
+  /** 習慣運動時段（選填） */
+  preferredWorkoutTime?: PreferredWorkoutTime | null;
+}
+
 export interface PersonaKnowledgeBase {
   personaId: PersonaId;
   intro: string;

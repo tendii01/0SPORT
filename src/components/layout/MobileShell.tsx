@@ -13,6 +13,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { AppUpdateBanner } from '@/components/layout/AppUpdateBanner';
 import { clearClientGuestSession } from '@/lib/mock-auth';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 
@@ -87,6 +88,7 @@ export function MobileShell({
   return (
     <div className="min-h-dvh w-full bg-slate-100 sm:py-6 sm:px-4 flex justify-center">
       <div className="relative flex flex-col w-full max-w-md min-h-dvh sm:min-h-[calc(100dvh-3rem)] bg-white sm:rounded-[30px] sm:shadow-xl sm:shadow-slate-200/70 sm:border sm:border-slate-200/80 overflow-hidden">
+        <AppUpdateBanner />
         {headerTitle && (
           <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-white/90 backdrop-blur-md border-b border-slate-100 px-5 py-3.5">
             <div className="min-w-0">

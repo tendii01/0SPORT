@@ -170,6 +170,12 @@ export function OnboardingFlow({
         initialProfile.onboardingAnswers.runner_schedule_prefs;
     }
 
+    // 保留使用者選填的個人身體與作息檔案（全族群共用）
+    if (initialProfile.onboardingAnswers?.personal_bio) {
+      normalizedAnswers.personal_bio =
+        initialProfile.onboardingAnswers.personal_bio;
+    }
+
     const baselineWeeklyKm =
       selectedPersonaId === 'advanced_runner'
         ? Number(normalizedAnswers.current_weekly_km ?? 40)
