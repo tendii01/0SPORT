@@ -10,6 +10,7 @@ import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
+import { sanitizeSocialPrivacy } from '@/lib/social/friends';
 import type {
   BodyPart,
   DailyCheckin,
@@ -62,6 +63,11 @@ export async function getActiveServerProfile(): Promise<ActiveSessionProfile> {
             : row?.baseline_weekly_km
             ? Number(row.baseline_weekly_km)
             : undefined,
+        inviteCode:
+          typeof row?.invite_code === 'string' && row.invite_code.trim()
+            ? row.invite_code.trim().toUpperCase()
+            : undefined,
+        socialPrivacy: sanitizeSocialPrivacy(row?.social_privacy),
         isGuest: false,
         createdAt: row?.created_at ?? now,
         updatedAt: row?.updated_at ?? now,

@@ -27,6 +27,7 @@ interface BeginnerDashboardProps {
   onGoToWorkouts: () => void;
   onOpenAcademy?: () => void;
   onGoToProfileBio?: () => void;
+  friendsSummarySlot?: React.ReactNode;
 }
 
 export function BeginnerDashboard({
@@ -38,6 +39,7 @@ export function BeginnerDashboard({
   onGoToWorkouts,
   onOpenAcademy,
   onGoToProfileBio,
+  friendsSummarySlot,
 }: BeginnerDashboardProps) {
   const persona = getPersonaConfig('beginner_returner');
   const stage = String(profile.onboardingAnswers.runner_stage ?? 'pure_beginner');
@@ -309,6 +311,8 @@ export function BeginnerDashboard({
           onOpenAcademy={onOpenAcademy}
         />
       )}
+
+      {friendsSummarySlot}
     </div>
   );
 }

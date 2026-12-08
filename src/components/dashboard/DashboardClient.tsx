@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRightLeft,
@@ -28,6 +28,8 @@ import { WearableHub } from '@/components/integrations/WearableHub';
 import { TrendsPanel } from '@/components/analytics/TrendsPanel';
 import { TrainingAcademyPanel } from '@/components/academy/TrainingAcademyPanel';
 import { PersonalBioCard } from '@/components/profile/PersonalBioCard';
+import { FriendsHubPanel } from '@/components/social/FriendsHubPanel';
+import { FriendsSummaryCard } from '@/components/social/FriendsSummaryCard';
 import { getPersonaConfig } from '@/config/personas';
 import {
   deleteGuestWorkout,
@@ -51,12 +53,17 @@ import {
   SCHEDULE_PREFS_KEY,
   serializeRunnerSchedulePreferences,
 } from '@/lib/schedule/preferences';
+import { DEFAULT_SOCIAL_PRIVACY } from '@/lib/social/friends';
 import type {
   DailyCheckin,
+  FriendActivityItem,
+  FriendCheerReceived,
+  FriendsFeedResponse,
   OnboardingAnswerValue,
   PersonaId,
   PersonalBioProfile,
   RunnerSchedulePreferences,
+  SocialPrivacySettings,
   UserAcademyVideoPrefs,
   UserProfile,
   WorkoutIntensity,
@@ -105,6 +112,72 @@ export function DashboardClient({
         ) || 'yoga_hatha') as WorkoutIntensity)
       : 'run_walk'
   );
+
+  // 運動夥伴近況牆狀態（全 6 大族群皆可使用）
+  const [friendsLoading, setFriendsLoading] = useState(!isGuest);
+  const [friendsSchemaReady, setFriendsSchemaReady] = useState(true);
+  const [inviteCode, setInviteCode] = useState<string | null>(
+    initialProfile.inviteCode ?? null
+  );
+  const [socialPrivacy, setSocialPrivacy] = useState<SocialPrivacySettings>(
+    initialProfile.socialPrivacy ?? { ...DEFAULT_SOCIAL_PRIVACY }
+  );
+  const [friends, setFriends] = useState<FriendActivityItem[]>([]);
+  const [receivedCheersToday, setReceivedCheersToday] = useState<
+    FriendCheerReceived[]
+  >([]);
+  const [justJoinedFriend, setJustJoinedFriend] = useState(false);
+
+  const loadFriendsFeed = useCallback(async () => {
+    if (isGuest) {
+      setFriendsLoading(false);
+      return;
+    }
+    setFriendsLoading(true);
+    try {
+      const res = await fetch('/api/friends', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as FriendsFeedResponse;
+      setInviteCode(data.inviteCode ?? null);
+      if (data.privacy) setSocialPrivacy(data.privacy);
+      setFriends(Array.isArray(data.friends) ? data.friends : []);
+      setReceivedCheersToday(
+        Array.isArray(data.receivedCheersToday) ? data.receivedCheersToday : []
+      );
+      setFriendsSchemaReady(data.schemaReady !== false);
+    } catch {
+      // 網路暫時異常時保持既有畫面不崩潰
+    } finally {
+      setFriendsLoading(false);
+    }
+  }, [isGuest]);
+
+  useEffect(() => {
+    void loadFriendsFeed();
+  }, [loadFriendsFeed]);
+
+  // 處理從邀請連結完成登入／接受邀請導回時的頁籤與歡迎提示
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    const joinedParam = params.get('joined');
+    if (
+      tabParam === 'profile' ||
+      tabParam === 'checkin' ||
+      tabParam === 'workouts' ||
+      tabParam === 'trends'
+    ) {
+      setActiveTab(tabParam);
+    }
+    if (joinedParam === '1') {
+      setJustJoinedFriend(true);
+      setActiveTab('profile');
+    }
+    if (tabParam || joinedParam) {
+      window.history.replaceState({}, '', '/dashboard');
+    }
+  }, []);
 
   // 訪客模式於 client mount 後從 localStorage 載入體感與訓練紀錄
   useEffect(() => {
@@ -294,6 +367,111 @@ export function DashboardClient({
     }
   };
 
+  const handleOpenFriendsHub = () => {
+    setActiveTab('profile');
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        const el = document.getElementById('friends-hub');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 60);
+    }
+  };
+
+  const handleUpdateSocialPrivacy = async (next: SocialPrivacySettings) => {
+    const prev = socialPrivacy;
+    setSocialPrivacy(next);
+    const res = await fetch('/api/friends/privacy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ privacy: next }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setSocialPrivacy(prev);
+      throw new Error(data.error || '儲存隱私設定失敗，請稍後再試');
+    }
+    if (data.privacy) {
+      setSocialPrivacy(data.privacy as SocialPrivacySettings);
+    }
+  };
+
+  const handleAcceptInviteCode = async (code: string) => {
+    const res = await fetch('/api/friends/accept', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inviteCode: code }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || '無法使用此邀請碼');
+    }
+    await loadFriendsFeed();
+    return {
+      alreadyFriends: Boolean(data.alreadyFriends),
+      fullName: String(data.fullName ?? '運動夥伴'),
+    };
+  };
+
+  const handleToggleCheer = async (friendId: string) => {
+    const prev = friends;
+    setFriends((list) =>
+      list.map((f) => {
+        if (f.friendId !== friendId) return f;
+        const nextCheered = !f.iCheeredToday;
+        return {
+          ...f,
+          iCheeredToday: nextCheered,
+          cheersTodayCount: Math.max(
+            0,
+            f.cheersTodayCount + (nextCheered ? 1 : -1)
+          ),
+        };
+      })
+    );
+
+    try {
+      const res = await fetch('/api/friends/cheer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ friendId }),
+      });
+      if (!res.ok) {
+        setFriends(prev);
+      }
+    } catch {
+      setFriends(prev);
+    }
+  };
+
+  const handleRemoveFriend = async (friendId: string) => {
+    const prev = friends;
+    setFriends((list) => list.filter((f) => f.friendId !== friendId));
+    try {
+      const res = await fetch(
+        `/api/friends?friendId=${encodeURIComponent(friendId)}`,
+        { method: 'DELETE' }
+      );
+      if (!res.ok) {
+        setFriends(prev);
+      }
+    } catch {
+      setFriends(prev);
+    }
+  };
+
+  const friendsSummarySlot = !isGuest ? (
+    <FriendsSummaryCard
+      friends={friends}
+      receivedCheersToday={receivedCheersToday}
+      loading={friendsLoading}
+      onOpenFriendsHub={handleOpenFriendsHub}
+    />
+  ) : null;
+
   // 全族群選填：儲存個人身體與作息檔案（免資料庫遷移）
   const handleSavePersonalBio = async (bio: PersonalBioProfile) => {
     const serialized = serializePersonalBio(bio);
@@ -475,6 +653,7 @@ export function DashboardClient({
             onGoToWorkouts={() => setActiveTab('workouts')}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
+            friendsSummarySlot={friendsSummarySlot}
           />
         ) : profile.personaId === 'yoga_mindful' ? (
           <YogaDashboard
@@ -487,6 +666,7 @@ export function DashboardClient({
             onGoToWorkouts={() => setActiveTab('workouts')}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
+            friendsSummarySlot={friendsSummarySlot}
           />
         ) : profile.personaId === 'wellness_starter' ||
           profile.personaId === 'brisk_walking' ||
@@ -501,6 +681,7 @@ export function DashboardClient({
             onUpgradeStarter={handleUpgradeStarter}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
+            friendsSummarySlot={friendsSummarySlot}
           />
         ) : (
           <AdvancedDashboard
@@ -521,6 +702,7 @@ export function DashboardClient({
             onSaveSchedulePreferences={handleSaveSchedulePreferences}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
+            friendsSummarySlot={friendsSummarySlot}
           />
         ))}
 
@@ -722,6 +904,24 @@ export function DashboardClient({
               </span>
             </div>
           </div>
+
+          {/* 運動夥伴近況牆 ＋ 邀請連結 ＋ 項目級隱私開關（全 6 大族群共用） */}
+          <FriendsHubPanel
+            profile={profile}
+            isGuest={isGuest}
+            loading={friendsLoading}
+            schemaReady={friendsSchemaReady}
+            inviteCode={inviteCode}
+            privacy={socialPrivacy}
+            friends={friends}
+            receivedCheersToday={receivedCheersToday}
+            justJoined={justJoinedFriend}
+            onRefresh={loadFriendsFeed}
+            onUpdatePrivacy={handleUpdateSocialPrivacy}
+            onAcceptInviteCode={handleAcceptInviteCode}
+            onToggleCheer={handleToggleCheer}
+            onRemoveFriend={handleRemoveFriend}
+          />
 
           {/* 選填：個人身體與作息檔案（全族群共用，讓 AI 復盤與飲食更精準） */}
           <PersonalBioCard

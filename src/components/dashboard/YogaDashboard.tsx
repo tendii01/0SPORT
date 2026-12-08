@@ -33,6 +33,7 @@ interface YogaDashboardProps {
   onGoToWorkouts: () => void;
   onOpenAcademy?: () => void;
   onGoToProfileBio?: () => void;
+  friendsSummarySlot?: React.ReactNode;
 }
 
 export function YogaDashboard({
@@ -45,6 +46,7 @@ export function YogaDashboard({
   onGoToWorkouts,
   onOpenAcademy,
   onGoToProfileBio,
+  friendsSummarySlot,
 }: YogaDashboardProps) {
   const persona = getPersonaConfig('yoga_mindful');
   const weeklyTargetDays = Number(profile.onboardingAnswers.weekly_days ?? 2);
@@ -306,6 +308,8 @@ export function YogaDashboard({
           onOpenAcademy={onOpenAcademy}
         />
       )}
+
+      {friendsSummarySlot}
     </div>
   );
 }

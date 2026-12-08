@@ -135,6 +135,8 @@ export interface UserProfile {
   planStartDate: string;
   stravaConnected?: boolean;
   baselineWeeklyKm?: number;
+  inviteCode?: string;
+  socialPrivacy?: SocialPrivacySettings;
   isGuest?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -389,4 +391,72 @@ export interface ParsedWearableActivity {
   rpe: number;
   externalId?: string;
   notes: string;
+}
+
+export interface SocialPrivacySettings {
+  /** 公開本週運動次數、總時間與最近一次運動項目 */
+  shareWorkouts: boolean;
+  /** 公開今日身體狀態燈號（僅紅／黃／綠燈，不公開痠痛部位細節與筆記） */
+  shareStatusLight: boolean;
+  /** 公開累積完賽次數（如全馬／半馬／總場次） */
+  shareRaceStats: boolean;
+  /** 允許好友檢視標記為公開的完賽照片（預設關閉） */
+  shareRaceMedia: boolean;
+}
+
+export type FriendStatusLight = 'green' | 'amber' | 'red' | 'none';
+
+export interface FriendLatestWorkout {
+  workoutDate: string;
+  intensity: WorkoutIntensity;
+  durationMinutes: number;
+  distanceKm?: number | null;
+  steps?: number | null;
+}
+
+export interface FriendRaceStats {
+  fullCount: number;
+  halfCount: number;
+  ultraCount: number;
+  otherCount: number;
+  totalCompleted: number;
+}
+
+export interface FriendActivityItem {
+  friendId: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  personaId: PersonaId;
+  connectedAt: string;
+  privacy: SocialPrivacySettings;
+  weeklySessions: number | null;
+  weeklyMinutes: number | null;
+  weeklyDistanceKm: number | null;
+  latestWorkout: FriendLatestWorkout | null;
+  statusLight: FriendStatusLight | null;
+  raceStats: FriendRaceStats | null;
+  iCheeredToday: boolean;
+  cheersTodayCount: number;
+}
+
+export interface FriendCheerReceived {
+  senderId: string;
+  senderName: string;
+  senderAvatarUrl?: string | null;
+  emoji: string;
+}
+
+export interface FriendsFeedResponse {
+  inviteCode: string | null;
+  privacy: SocialPrivacySettings;
+  friends: FriendActivityItem[];
+  receivedCheersToday: FriendCheerReceived[];
+  schemaReady?: boolean;
+}
+
+export interface InviterPreview {
+  found: boolean;
+  fullName?: string;
+  avatarUrl?: string | null;
+  personaId?: PersonaId;
 }

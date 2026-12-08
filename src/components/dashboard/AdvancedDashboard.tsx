@@ -37,6 +37,7 @@ interface AdvancedDashboardProps {
   onSaveSchedulePreferences?: (prefs: RunnerSchedulePreferences) => Promise<void>;
   onOpenAcademy?: () => void;
   onGoToProfileBio?: () => void;
+  friendsSummarySlot?: React.ReactNode;
 }
 
 const RACE_LABELS: Record<string, string> = {
@@ -65,6 +66,7 @@ export function AdvancedDashboard({
   onSaveSchedulePreferences,
   onOpenAcademy,
   onGoToProfileBio,
+  friendsSummarySlot,
 }: AdvancedDashboardProps) {
   const persona = getPersonaConfig('advanced_runner');
   const baselineKm =
@@ -412,6 +414,8 @@ export function AdvancedDashboard({
           onOpenAcademy={onOpenAcademy}
         />
       )}
+
+      {friendsSummarySlot}
     </div>
   );
 }

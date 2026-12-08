@@ -3,13 +3,16 @@ import { NextResponse } from 'next/server';
 import {
   GOOGLE_NONCE_COOKIE,
   GOOGLE_STATE_COOKIE,
+  PENDING_INVITE_COOKIE,
 } from '@/lib/supabase/env';
+import { sanitizeInviteCode } from '@/lib/social/friends';
 
 export async function GET(request: Request) {
-  const { origin } = new URL(request.url);
+  const { origin, searchParams } = new URL(request.url);
   const forwardedHost = request.headers.get('x-forwarded-host');
   const isProd = process.env.NODE_ENV !== 'development';
   const baseOrigin = isProd && forwardedHost ? `https://${forwardedHost}` : origin;
+  const pendingInviteCode = sanitizeInviteCode(searchParams.get('invite'));
 
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
@@ -52,6 +55,9 @@ export async function GET(request: Request) {
 
   response.cookies.set(GOOGLE_STATE_COOKIE, state, cookieOpts);
   response.cookies.set(GOOGLE_NONCE_COOKIE, rawNonce, cookieOpts);
+  if (pendingInviteCode) {
+    response.cookies.set(PENDING_INVITE_COOKIE, pendingInviteCode, cookieOpts);
+  }
 
   return response;
 }

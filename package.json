@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/rules-engine/evaluate.test.ts src/lib/integrations/file-parser.test.ts src/lib/schedule/preferences.test.ts src/config/knowledge-base.test.ts src/lib/profile/bio.test.ts src/lib/academy/videos.test.ts src/lib/security/guard.test.ts"
+    "test": "node --test src/lib/rules-engine/evaluate.test.ts src/lib/integrations/file-parser.test.ts src/lib/schedule/preferences.test.ts src/config/knowledge-base.test.ts src/lib/profile/bio.test.ts src/lib/academy/videos.test.ts src/lib/security/guard.test.ts src/lib/social/friends.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

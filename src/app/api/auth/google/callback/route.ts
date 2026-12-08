@@ -3,7 +3,9 @@ import { NextResponse } from 'next/server';
 import {
   GOOGLE_NONCE_COOKIE,
   GOOGLE_STATE_COOKIE,
+  PENDING_INVITE_COOKIE,
 } from '@/lib/supabase/env';
+import { sanitizeInviteCode } from '@/lib/social/friends';
 import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
@@ -25,6 +27,7 @@ export async function GET(request: Request) {
   const clearTempCookies = (res: NextResponse) => {
     res.cookies.set(GOOGLE_STATE_COOKIE, '', { path: '/', maxAge: 0 });
     res.cookies.set(GOOGLE_NONCE_COOKIE, '', { path: '/', maxAge: 0 });
+    res.cookies.set(PENDING_INVITE_COOKIE, '', { path: '/', maxAge: 0 });
     return res;
   };
 
@@ -118,6 +121,29 @@ export async function GET(request: Request) {
       );
     }
 
+    const pendingInviteCode = sanitizeInviteCode(
+      cookieStore.get(PENDING_INVITE_COOKIE)?.value
+    );
+    let inviteConnected = false;
+
+    if (pendingInviteCode) {
+      try {
+        const { data: inviteRes } = await supabase.rpc('accept_friend_invite', {
+          p_invite_code: pendingInviteCode,
+        });
+        if (
+          inviteRes &&
+          typeof inviteRes === 'object' &&
+          'ok' in inviteRes &&
+          Boolean((inviteRes as { ok?: unknown }).ok)
+        ) {
+          inviteConnected = true;
+        }
+      } catch {
+        // 若邀請碼失效或資料庫尚未套用 v3 遷移，不中斷正常登入流程
+      }
+    }
+
     const { data: profile } = await supabase
       .from('profiles')
       .select('onboarding_completed')
@@ -125,7 +151,9 @@ export async function GET(request: Request) {
       .maybeSingle();
 
     const targetPath = profile?.onboarding_completed
-      ? '/dashboard'
+      ? inviteConnected
+        ? '/dashboard?tab=profile&joined=1'
+        : '/dashboard'
       : '/onboarding';
 
     return clearTempCookies(

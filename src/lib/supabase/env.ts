@@ -1,5 +1,6 @@
 export const GOOGLE_STATE_COOKIE = 'runsense_google_state';
 export const GOOGLE_NONCE_COOKIE = 'runsense_google_nonce';
+export const PENDING_INVITE_COOKIE = 'runsense_pending_invite';
 
 export function getNormalizedSupabaseUrl(): string | null {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();

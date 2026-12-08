@@ -32,6 +32,7 @@ interface WellnessDashboardProps {
   onUpgradeStarter?: (target: 'brisk_walking' | 'slow_jogging') => Promise<void>;
   onOpenAcademy?: () => void;
   onGoToProfileBio?: () => void;
+  friendsSummarySlot?: React.ReactNode;
 }
 
 export function WellnessDashboard({
@@ -44,6 +45,7 @@ export function WellnessDashboard({
   onUpgradeStarter,
   onOpenAcademy,
   onGoToProfileBio,
+  friendsSummarySlot,
 }: WellnessDashboardProps) {
   const persona = getPersonaConfig(profile.personaId);
   const isStarter = profile.personaId === 'wellness_starter';
@@ -472,6 +474,8 @@ export function WellnessDashboard({
           onOpenAcademy={onOpenAcademy}
         />
       )}
+
+      {friendsSummarySlot}
     </div>
   );
 }
