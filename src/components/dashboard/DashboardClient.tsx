@@ -62,6 +62,7 @@ import type {
   DailyCheckin,
   FriendActivityItem,
   FriendCheerReceived,
+  FriendUpcomingRace,
   FriendsFeedResponse,
   OnboardingAnswerValue,
   PersonaId,
@@ -532,6 +533,33 @@ export function DashboardClient({
     }
   };
 
+  // 從運動夥伴近況牆一鍵「我也要跑」：複製該場公開賽事到自己的即將參賽清單
+  const handleJoinFriendRace = async (friendRace: FriendUpcomingRace) => {
+    const res = await fetch('/api/races', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: 'upcoming',
+        name: friendRace.name,
+        raceDate: friendRace.raceDate,
+        startTime: friendRace.startTime ?? null,
+        category: friendRace.category,
+        distanceKm: friendRace.distanceKm ?? null,
+        officialUrl: friendRace.officialUrl ?? null,
+        venueName: friendRace.venueName ?? null,
+        venueAddress: friendRace.venueAddress ?? null,
+        parkingInfo: friendRace.parkingInfo ?? null,
+        logisticsNotes: friendRace.logisticsNotes ?? null,
+        syncToAiPlan: true,
+        shareWithFriends: false,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.race) {
+      handleRaceSaved(data.race as RaceEvent);
+    }
+  };
+
   const friendsSummarySlot = !isGuest ? (
     <div className="space-y-3">
       <RacesSummaryCard
@@ -842,6 +870,7 @@ export function DashboardClient({
               isGuest={isGuest}
               loading={racesLoading}
               races={races}
+              userName={profile.fullName}
               initialSubTab={racesInitialSubTab}
               onRaceSaved={handleRaceSaved}
               onRaceDeleted={handleRaceDeleted}
@@ -1050,6 +1079,7 @@ export function DashboardClient({
             onAcceptInviteCode={handleAcceptInviteCode}
             onToggleCheer={handleToggleCheer}
             onRemoveFriend={handleRemoveFriend}
+            onJoinFriendRace={handleJoinFriendRace}
           />
 
           {/* 選填：個人身體與作息檔案（全族群共用，讓 AI 復盤與飲食更精準） */}

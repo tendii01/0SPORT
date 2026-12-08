@@ -848,18 +848,33 @@ export function RaceEditorModal({
             />
 
             {status === 'upcoming' && (
-              <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={syncToAiPlan}
-                  onChange={(e) => setSyncToAiPlan(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <span className="text-xs text-slate-700 leading-relaxed">
-                  <strong>同步至 AI 教練 7 天排課</strong>
-                  （賽事日前 1–2 天自動安排減量，賽後安排恢復休養）
-                </span>
-              </label>
+              <div className="space-y-2.5 pt-1">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncToAiPlan}
+                    onChange={(e) => setSyncToAiPlan(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span className="text-xs text-slate-700 leading-relaxed">
+                    <strong>同步至 AI 教練 7 天排課</strong>
+                    （賽事日前 1–2 天自動安排減量，賽後安排恢復休養）
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={shareWithFriends}
+                    onChange={(e) => setShareWithFriends(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="text-xs text-slate-700 leading-relaxed">
+                    <strong>分享參賽行程給已加入的運動夥伴</strong>
+                    （夥伴可在近況牆看到這場賽事，並一鍵加入行事曆、看地圖或按「我也要跑」）
+                  </span>
+                </label>
+              </div>
             )}
           </div>
 

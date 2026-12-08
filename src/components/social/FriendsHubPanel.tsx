@@ -2,15 +2,19 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  CalendarPlus,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
+  Flag,
   HandMetal,
   HeartHandshake,
   Loader2,
   Lock,
+  MapPin,
   Medal,
+  Plus,
   RefreshCw,
   Share2,
   ShieldCheck,
@@ -20,15 +24,23 @@ import {
   Users,
 } from 'lucide-react';
 import { getPersonaConfig } from '@/config/personas';
+import { buildGoogleCalendarUrl } from '@/lib/races/calendar';
+import {
+  buildGoogleMapsVenueUrl,
+  getDaysUntilRace,
+  getRaceCategoryShortLabel,
+} from '@/lib/races/races';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
 import {
   buildInviteShareText,
   buildInviteUrl,
   getStatusLightMeta,
+  getTaipeiTodayDateString,
 } from '@/lib/social/friends';
 import type {
   FriendActivityItem,
   FriendCheerReceived,
+  FriendUpcomingRace,
   SocialPrivacySettings,
   UserProfile,
 } from '@/types';
@@ -51,6 +63,7 @@ interface FriendsHubPanelProps {
   }>;
   onToggleCheer: (friendId: string) => Promise<void>;
   onRemoveFriend: (friendId: string) => Promise<void>;
+  onJoinFriendRace?: (race: FriendUpcomingRace) => Promise<void>;
 }
 
 const PRIVACY_ITEMS: Array<{
@@ -102,6 +115,7 @@ export function FriendsHubPanel({
   onAcceptInviteCode,
   onToggleCheer,
   onRemoveFriend,
+  onJoinFriendRace,
 }: FriendsHubPanelProps) {
   const [copiedType, setCopiedType] = useState<'link' | 'code' | null>(null);
   const [showPrivacy, setShowPrivacy] = useState(false);
@@ -120,6 +134,23 @@ export function FriendsHubPanel({
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [joiningRaceId, setJoiningRaceId] = useState<string | null>(null);
+  const [joinedRaceIds, setJoinedRaceIds] = useState<string[]>([]);
+
+  const todayStr = useMemo(() => getTaipeiTodayDateString(), []);
+
+  const handleJoinFriendRaceClick = async (race: FriendUpcomingRace) => {
+    if (!onJoinFriendRace || joiningRaceId || joinedRaceIds.includes(race.id)) {
+      return;
+    }
+    setJoiningRaceId(race.id);
+    try {
+      await onJoinFriendRace(race);
+      setJoinedRaceIds((prev) => [...prev, race.id]);
+    } finally {
+      setJoiningRaceId(null);
+    }
+  };
 
   const inviteUrl = useMemo(() => {
     if (!inviteCode) return '';
@@ -568,7 +599,8 @@ export function FriendsHubPanel({
                     friend.privacy.shareWorkouts ||
                     friend.privacy.shareStatusLight ||
                     (friend.privacy.shareRaceStats &&
-                      (friend.raceStats?.totalCompleted ?? 0) > 0);
+                      (friend.raceStats?.totalCompleted ?? 0) > 0) ||
+                    (friend.upcomingRaces && friend.upcomingRaces.length > 0);
 
                   return (
                     <div
@@ -698,6 +730,118 @@ export function FriendsHubPanel({
                             </span>
                           </div>
                         )}
+
+                      {/* Shared Upcoming Races (with 1-tap Google Calendar, Maps, and Join!) */}
+                      {friend.upcomingRaces && friend.upcomingRaces.length > 0 && (
+                        <div className="space-y-2">
+                          {friend.upcomingRaces.map((uRace) => {
+                            const daysLeft = getDaysUntilRace(
+                              uRace.raceDate,
+                              todayStr
+                            );
+                            const venueMap = buildGoogleMapsVenueUrl(
+                              uRace.venueName,
+                              uRace.venueAddress
+                            );
+                            const alreadyJoined = joinedRaceIds.includes(
+                              uRace.id
+                            );
+                            const isJoiningThis = joiningRaceId === uRace.id;
+
+                            return (
+                              <div
+                                key={uRace.id}
+                                className="rounded-xl bg-amber-50/75 border border-amber-200/80 p-3 space-y-2"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0 space-y-0.5">
+                                    <p className="inline-flex items-center gap-1 text-xs font-bold text-amber-950">
+                                      <Flag className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <span className="truncate">
+                                        即將參賽：{uRace.name}
+                                      </span>
+                                    </p>
+                                    <p className="text-xs text-amber-900/90">
+                                      {uRace.raceDate}
+                                      {uRace.startTime
+                                        ? ` ${uRace.startTime}`
+                                        : ''}{' '}
+                                      • {getRaceCategoryShortLabel(uRace.category)}
+                                      {uRace.distanceKm
+                                        ? ` ${uRace.distanceKm}K`
+                                        : ''}
+                                    </p>
+                                    {(uRace.venueName || uRace.venueAddress) && (
+                                      <p className="text-xs text-slate-600 truncate">
+                                        📍 {uRace.venueName || uRace.venueAddress}
+                                      </p>
+                                    )}
+                                  </div>
+                                  {daysLeft !== null && daysLeft >= 0 && (
+                                    <span className="rounded-full bg-amber-600 text-white px-2 py-0.5 text-xs font-bold shrink-0">
+                                      {daysLeft === 0
+                                        ? '今天'
+                                        : `倒數 ${daysLeft} 天`}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap gap-1.5">
+                                  <a
+                                    href={buildGoogleCalendarUrl(uRace)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 text-xs font-bold text-indigo-800 transition"
+                                  >
+                                    <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
+                                    <span>加 Google 行事曆</span>
+                                  </a>
+
+                                  {venueMap && (
+                                    <a
+                                      href={venueMap}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-xs font-bold text-emerald-800 transition"
+                                    >
+                                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                      <span>會場地圖</span>
+                                    </a>
+                                  )}
+
+                                  {onJoinFriendRace && (
+                                    <button
+                                      type="button"
+                                      disabled={isJoiningThis || alreadyJoined}
+                                      onClick={() =>
+                                        void handleJoinFriendRaceClick(uRace)
+                                      }
+                                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                                        alreadyJoined
+                                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                          : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                      }`}
+                                    >
+                                      {isJoiningThis ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : alreadyJoined ? (
+                                        <Check className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <Plus className="w-3.5 h-3.5" />
+                                      )}
+                                      <span>
+                                        {alreadyJoined
+                                          ? '已加入我的賽事'
+                                          : '我也要跑'}
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       {/* Low-profile privacy note */}
                       {!showsAnything && (

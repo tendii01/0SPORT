@@ -21,9 +21,11 @@ import {
   Medal,
   Navigation,
   Plus,
+  Share2,
   Sparkles,
   Trash2,
   Trophy,
+  Users,
   X,
 } from 'lucide-react';
 import { RaceEditorModal } from '@/components/races/RaceEditorModal';
@@ -31,6 +33,7 @@ import { parseExternalAlbums } from '@/lib/races/albums';
 import {
   buildGoogleCalendarUrl,
   buildRaceIcsContent,
+  buildRaceShareMessage,
 } from '@/lib/races/calendar';
 import {
   buildGoogleMapsParkingUrl,
@@ -49,6 +52,7 @@ interface RaceCenterPanelProps {
   isGuest: boolean;
   loading: boolean;
   races: RaceEvent[];
+  userName?: string;
   initialSubTab?: 'upcoming' | 'completed';
   onRaceSaved: (race: RaceEvent) => void;
   onRaceDeleted: (raceId: string) => Promise<void>;
@@ -70,6 +74,7 @@ export function RaceCenterPanel({
   isGuest,
   loading,
   races,
+  userName,
   initialSubTab = 'upcoming',
   onRaceSaved,
   onRaceDeleted,
@@ -95,6 +100,81 @@ export function RaceCenterPanel({
   } | null>(null);
   const [justSavedUpcomingRace, setJustSavedUpcomingRace] =
     useState<RaceEvent | null>(null);
+  const [sharedNoticeId, setSharedNoticeId] = useState<string | null>(null);
+  const [togglingPartnerShareId, setTogglingPartnerShareId] = useState<
+    string | null
+  >(null);
+
+  const handleShareRaceExternal = async (race: RaceEvent) => {
+    const shareText = buildRaceShareMessage(race, userName);
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `賽事行程：${race.name}`,
+          text: shareText,
+        });
+        return;
+      } catch {
+        // 使用者取消系統分享或瀏覽器阻擋，靜默返回
+        return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setSharedNoticeId(race.id);
+    setTimeout(() => {
+      setSharedNoticeId((curr) => (curr === race.id ? null : curr));
+    }, 3500);
+  };
+
+  const handleToggleShareWithPartners = async (race: RaceEvent) => {
+    if (togglingPartnerShareId) return;
+    setTogglingPartnerShareId(race.id);
+    const nextValue = !race.shareWithFriends;
+    try {
+      const res = await fetch('/api/races', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: race.id,
+          status: race.status,
+          name: race.name,
+          raceDate: race.raceDate,
+          startTime: race.startTime,
+          category: race.category,
+          distanceKm: race.distanceKm,
+          officialUrl: race.officialUrl,
+          venueName: race.venueName,
+          venueAddress: race.venueAddress,
+          parkingInfo: race.parkingInfo,
+          logisticsNotes: race.logisticsNotes,
+          syncToAiPlan: race.syncToAiPlan,
+          shareWithFriends: nextValue,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.race) {
+        onRaceSaved(data.race as RaceEvent);
+        if (justSavedUpcomingRace?.id === race.id) {
+          setJustSavedUpcomingRace(data.race as RaceEvent);
+        }
+      }
+    } finally {
+      setTogglingPartnerShareId(null);
+    }
+  };
 
   const handleDownloadIcs = (race: RaceEvent) => {
     const icsContent = buildRaceIcsContent(race);
@@ -277,6 +357,16 @@ export function RaceCenterPanel({
                 >
                   <Download className="w-4 h-4 shrink-0" />
                   <span>下載 .ics（含提醒）</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleShareRaceExternal(justSavedUpcomingRace)
+                  }
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white py-2.5 px-3 text-xs font-bold transition"
+                >
+                  <Share2 className="w-4 h-4 shrink-0" />
+                  <span>分享給家人／朋友（LINE、訊息，含行事曆連結）</span>
                 </button>
               </div>
             </div>
@@ -467,25 +557,70 @@ export function RaceCenterPanel({
                       </div>
                     )}
 
-                    {/* 1-Tap Google Calendar & .ics Sync Buttons */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <a
-                        href={buildGoogleCalendarUrl(race)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 py-2 px-3 text-xs font-bold transition"
-                      >
-                        <CalendarPlus className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                        <span>加入 Google 行事曆</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadIcs(race)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 py-2 px-3 text-xs font-bold transition"
-                      >
-                        <Download className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                        <span>手機行事曆 (.ics)</span>
-                      </button>
+                    {/* 1-Tap Google Calendar, .ics, & Share with Family/Friends/Partners */}
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <a
+                          href={buildGoogleCalendarUrl(race)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 py-2 px-3 text-xs font-bold transition"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                          <span>加入 Google 行事曆</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadIcs(race)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 py-2 px-3 text-xs font-bold transition"
+                        >
+                          <Download className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                          <span>手機行事曆 (.ics)</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleShareRaceExternal(race)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white py-2 px-3 text-xs font-bold transition"
+                        >
+                          <Share2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>分享給家人／朋友</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={togglingPartnerShareId === race.id}
+                          onClick={() =>
+                            void handleToggleShareWithPartners(race)
+                          }
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 px-3 text-xs font-bold transition ${
+                            race.shareWithFriends
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                              : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {togglingPartnerShareId === race.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : (
+                            <Users className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {race.shareWithFriends
+                              ? '已同步夥伴牆 ✓'
+                              : '同步到夥伴牆'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {sharedNoticeId === race.id && (
+                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>
+                            已複製完整賽事行程（含地圖與 Google 行事曆連結），直接貼到 LINE 即可分享！
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Action Footer: Convert to Completed + Edit + Delete */}

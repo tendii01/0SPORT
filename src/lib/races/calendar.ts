@@ -1,9 +1,28 @@
-import type { RaceCategory, RaceEvent } from '../../types/index.ts';
+import type {
+  FriendUpcomingRace,
+  RaceCategory,
+  RaceEvent,
+} from '../../types/index.ts';
 import {
   buildGoogleMapsParkingUrl,
   buildGoogleMapsVenueUrl,
   getRaceCategoryShortLabel,
 } from './races.ts';
+
+export type CalendarShareableRace = Pick<
+  RaceEvent | FriendUpcomingRace,
+  | 'id'
+  | 'name'
+  | 'raceDate'
+  | 'startTime'
+  | 'category'
+  | 'distanceKm'
+  | 'officialUrl'
+  | 'venueName'
+  | 'venueAddress'
+  | 'parkingInfo'
+  | 'logisticsNotes'
+>;
 
 const TAIPEI_OFFSET_MINUTES = 8 * 60;
 
@@ -73,13 +92,13 @@ function formatDateOnly(ms: number): string {
   return `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}`;
 }
 
-function buildEventSummary(race: RaceEvent): string {
+function buildEventSummary(race: CalendarShareableRace): string {
   const catShort = getRaceCategoryShortLabel(race.category);
   const distText = race.distanceKm ? ` ${race.distanceKm}K` : '';
   return `🏃 ${race.name}（${catShort}${distText}）`;
 }
 
-function buildEventLocation(race: RaceEvent): string {
+function buildEventLocation(race: CalendarShareableRace): string {
   const name = race.venueName?.replace(/\s+/g, ' ').trim() ?? '';
   const addr = race.venueAddress?.replace(/\s+/g, ' ').trim() ?? '';
   if (name && addr) {
@@ -90,7 +109,7 @@ function buildEventLocation(race: RaceEvent): string {
   return name || addr;
 }
 
-function buildEventDescription(race: RaceEvent, maxLen = 1500): string {
+function buildEventDescription(race: CalendarShareableRace, maxLen = 1500): string {
   const lines: string[] = [];
   const catShort = getRaceCategoryShortLabel(race.category);
   lines.push(
@@ -130,7 +149,7 @@ function buildEventDescription(race: RaceEvent, maxLen = 1500): string {
 /**
  * 產生一鍵加入 Google 行事曆的預填網址（免額外 OAuth 敏感權限審查、手機與電腦皆適用）
  */
-export function buildGoogleCalendarUrl(race: RaceEvent): string {
+export function buildGoogleCalendarUrl(race: CalendarShareableRace): string {
   const dateParts = race.raceDate.slice(0, 10).split('-').map(Number);
   const [y, m, d] =
     dateParts.length === 3 && dateParts.every((n) => Number.isFinite(n))
@@ -180,7 +199,7 @@ function escapeIcsText(value: string): string {
 /**
  * 產生標準 RFC 5545 .ics 行事曆檔內容（含前一天與開跑前 2 小時提醒，支援 Apple iPhone / Outlook / Google 行事曆）
  */
-export function buildRaceIcsContent(race: RaceEvent): string {
+export function buildRaceIcsContent(race: CalendarShareableRace): string {
   const dateParts = race.raceDate.slice(0, 10).split('-').map(Number);
   const [y, m, d] =
     dateParts.length === 3 && dateParts.every((n) => Number.isFinite(n))
@@ -243,4 +262,63 @@ export function buildRaceIcsContent(race: RaceEvent): string {
   ];
 
   return `${lines.join('\r\n')}\r\n`;
+}
+
+const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
+function formatRaceDateZh(dateStr: string): string {
+  const parts = dateStr.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return dateStr;
+  }
+  const wd =
+    WEEKDAY_ZH[new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay()] ??
+    '';
+  return `${parts[0]}/${pad2(parts[1])}/${pad2(parts[2])}（週${wd}）`;
+}
+
+/**
+ * 產生適合透過 LINE／訊息分享給家人或朋友的賽事卡片文字（含會場地圖、停車與一鍵加入 Google 行事曆連結）
+ */
+export function buildRaceShareMessage(
+  race: CalendarShareableRace,
+  senderName?: string
+): string {
+  const catShort = getRaceCategoryShortLabel(race.category);
+  const distText = race.distanceKm ? ` ${race.distanceKm}K` : '';
+  const header = senderName?.trim()
+    ? `🏃 ${senderName.trim()} 分享一場賽事行程給你：`
+    : '🏃 分享一場路跑賽事行程給你：';
+
+  const lines: string[] = [
+    header,
+    `【${race.name}】（${catShort}${distText}）`,
+    `📅 日期：${formatRaceDateZh(race.raceDate)}${
+      race.startTime ? ` ${race.startTime}` : ''
+    }`,
+  ];
+
+  const location = buildEventLocation(race);
+  if (location) {
+    lines.push(`📍 會場：${location}`);
+  }
+  if (race.parkingInfo) {
+    lines.push(`🅿️ 停車交通：${race.parkingInfo.trim().slice(0, 220)}`);
+  }
+
+  const venueMap = buildGoogleMapsVenueUrl(race.venueName, race.venueAddress);
+  const parkingMap = buildGoogleMapsParkingUrl(race.venueName, race.venueAddress);
+  if (venueMap) {
+    lines.push(`🗺️ 會場 Google Maps：${venueMap}`);
+  }
+  if (parkingMap) {
+    lines.push(`🚗 找週邊停車場：${parkingMap}`);
+  }
+  if (race.officialUrl) {
+    lines.push(`🌐 賽事官網：${race.officialUrl}`);
+  }
+
+  lines.push(`📆 一鍵加入你的 Google 行事曆：${buildGoogleCalendarUrl(race)}`);
+
+  return lines.join('\n');
 }

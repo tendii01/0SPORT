@@ -422,6 +422,20 @@ export interface FriendRaceStats {
   totalCompleted: number;
 }
 
+export interface FriendUpcomingRace {
+  id: string;
+  name: string;
+  raceDate: string;
+  startTime?: string | null;
+  category: RaceCategory;
+  distanceKm?: number | null;
+  officialUrl?: string | null;
+  venueName?: string | null;
+  venueAddress?: string | null;
+  parkingInfo?: string | null;
+  logisticsNotes?: string | null;
+}
+
 export interface FriendActivityItem {
   friendId: string;
   fullName: string;
@@ -435,6 +449,7 @@ export interface FriendActivityItem {
   latestWorkout: FriendLatestWorkout | null;
   statusLight: FriendStatusLight | null;
   raceStats: FriendRaceStats | null;
+  upcomingRaces?: FriendUpcomingRace[];
   iCheeredToday: boolean;
   cheersTodayCount: number;
 }

@@ -8,6 +8,7 @@ import {
 import {
   buildGoogleCalendarUrl,
   buildRaceIcsContent,
+  buildRaceShareMessage,
   extractStartHourMinute,
 } from './calendar.ts';
 import {
@@ -315,4 +316,11 @@ test('Google Calendar link and .ics export include Taipei start time, venue, par
   assert.ok(ics.includes('DTEND:20261115T013000Z'));
   assert.ok(ics.includes('TRIGGER:-P1D'));
   assert.ok(ics.includes('TRIGGER:-PT2H'));
+
+  // Share text for family/friends includes date, Maps links, and 1-tap Google Calendar link
+  const shareText = buildRaceShareMessage(race, '爸比');
+  assert.ok(shareText.includes('爸比'));
+  assert.ok(shareText.includes('2026 新竹城市馬拉松'));
+  assert.ok(shareText.includes('google.com/maps/search/'));
+  assert.ok(shareText.includes('calendar.google.com/calendar/render'));
 });
