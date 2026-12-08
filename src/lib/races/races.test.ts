@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  inferAlbumLabelFromUrl,
+  parseExternalAlbums,
+  serializeExternalAlbums,
+} from './albums.ts';
+import {
   buildCatalogDedupeKey,
   extractCandidateRaceNameFromText,
   normalizeRaceNameForKey,
@@ -203,5 +208,52 @@ test('race catalog URL & name normalization deduplicates tracking params and bui
       'https://example.com\n2026 台北馬拉松 | 官方網站\n比賽日期：2026/12/20'
     ),
     '2026 台北馬拉松'
+  );
+});
+
+test('multiple external albums parse legacy single URL, infer Taiwan race photo domains, and serialize cleanly', () => {
+  assert.equal(
+    inferAlbumLabelFromUrl('https://running.biji.co/index.php?q=album'),
+    '運動筆記相簿'
+  );
+  assert.equal(
+    inferAlbumLabelFromUrl('https://www.soonnet.org/Photo/Event'),
+    '尋寶網相簿'
+  );
+  assert.equal(
+    inferAlbumLabelFromUrl('https://photos.app.goo.gl/abc123'),
+    'Google 相簿'
+  );
+
+  // Legacy single URL backward compatibility
+  const legacy = parseExternalAlbums('https://www.soonnet.org/Photo/Event');
+  assert.deepEqual(legacy, [
+    { label: '尋寶網相簿', url: 'https://www.soonnet.org/Photo/Event' },
+  ]);
+
+  // Multi-album serialization & round-trip (filters invalid & duplicate URLs)
+  const serialized = serializeExternalAlbums([
+    { label: '運動筆記（個人結果）', url: 'https://running.biji.co/album/1' },
+    { label: '', url: 'https://www.soonnet.org/Photo/2' },
+    { label: '重複', url: 'https://www.soonnet.org/Photo/2' },
+    { label: '惡意連結', url: 'javascript:alert(1)' },
+  ]);
+  assert.ok(serialized);
+  const parsed = parseExternalAlbums(serialized);
+  assert.deepEqual(parsed, [
+    { label: '運動筆記（個人結果）', url: 'https://running.biji.co/album/1' },
+    { label: '尋寶網相簿', url: 'https://www.soonnet.org/Photo/2' },
+  ]);
+
+  // Google Maps deduplication when address already includes landmark name
+  const dedupedMaps = buildGoogleMapsVenueUrl(
+    '樹林頭公園',
+    '新竹市北區樹林頭公園'
+  );
+  assert.equal(
+    dedupedMaps,
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      '新竹市北區樹林頭公園'
+    )}`
   );
 });

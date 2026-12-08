@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import {
+  parseExternalAlbums,
+  sanitizeExternalAlbums,
+  serializeExternalAlbums,
+} from '@/lib/races/albums';
+import {
   buildCatalogDedupeKey,
   normalizeRaceNameForKey,
   normalizeRaceUrlForLookup,
@@ -29,6 +34,7 @@ import {
 import type {
   RaceCategory,
   RaceEvent,
+  RaceExternalAlbum,
   RaceMediaItem,
   RaceStatus,
   RunnerSchedulePreferences,
@@ -86,6 +92,7 @@ interface UpsertRaceBody {
   certificatePath?: string | null;
   photoPaths?: string[];
   externalAlbumUrl?: string | null;
+  externalAlbums?: RaceExternalAlbum[];
   shareWithFriends?: boolean;
 }
 
@@ -117,6 +124,8 @@ function mapRowToRaceEvent(
     }))
     .filter((item) => Boolean(item.signedUrl));
 
+  const externalAlbums = parseExternalAlbums(row.external_album_url);
+
   return {
     id: row.id,
     userId: row.user_id,
@@ -145,7 +154,8 @@ function mapRowToRaceEvent(
       : null,
     photoPaths,
     photoUrls,
-    externalAlbumUrl: row.external_album_url,
+    externalAlbumUrl: externalAlbums[0]?.url ?? null,
+    externalAlbums,
     shareWithFriends: Boolean(row.share_with_friends),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -399,6 +409,10 @@ export async function POST(request: Request) {
         .slice(0, 3)
     : [];
 
+  const normalizedAlbums = Array.isArray(body.externalAlbums)
+    ? sanitizeExternalAlbums(body.externalAlbums)
+    : parseExternalAlbums(body.externalAlbumUrl);
+
   const dbPayload = {
     user_id: user.id,
     status,
@@ -419,7 +433,7 @@ export async function POST(request: Request) {
     reflection_note: clampString(body.reflectionNote, 1200),
     certificate_path: certificatePath,
     photo_paths: photoPaths,
-    external_album_url: sanitizeExternalHttpUrl(body.externalAlbumUrl),
+    external_album_url: serializeExternalAlbums(normalizedAlbums),
     share_with_friends: Boolean(body.shareWithFriends),
     updated_at: new Date().toISOString(),
   };

@@ -478,6 +478,11 @@ export interface RaceMediaItem {
   signedUrl: string;
 }
 
+export interface RaceExternalAlbum {
+  label: string;
+  url: string;
+}
+
 export interface RaceEvent {
   id: string;
   userId: string;
@@ -502,6 +507,7 @@ export interface RaceEvent {
   photoPaths: string[];
   photoUrls?: RaceMediaItem[];
   externalAlbumUrl?: string | null;
+  externalAlbums?: RaceExternalAlbum[];
   shareWithFriends: boolean;
   createdAt: string;
   updatedAt: string;

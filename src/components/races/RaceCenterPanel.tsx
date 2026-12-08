@@ -5,7 +5,9 @@ import {
   Award,
   Calendar,
   Car,
+  Check,
   Clock,
+  Copy,
   Edit3,
   ExternalLink,
   FileBadge2,
@@ -23,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { RaceEditorModal } from '@/components/races/RaceEditorModal';
+import { parseExternalAlbums } from '@/lib/races/albums';
 import {
   buildGoogleMapsParkingUrl,
   buildGoogleMapsVenueUrl,
@@ -79,6 +82,38 @@ export function RaceCenterPanel({
   } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [copiedBibNotice, setCopiedBibNotice] = useState<{
+    raceId: string;
+    bib: string;
+    fromAlbum?: boolean;
+  } | null>(null);
+
+  const copyBibNumber = async (
+    raceId: string,
+    bib: string,
+    fromAlbum = false
+  ) => {
+    const clean = bib.trim();
+    if (!clean) return;
+    try {
+      await navigator.clipboard.writeText(clean);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = clean;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedBibNotice({ raceId, bib: clean, fromAlbum });
+    setTimeout(() => {
+      setCopiedBibNotice((curr) =>
+        curr && curr.raceId === raceId ? null : curr
+      );
+    }, 4000);
+  };
 
   const todayStr = useMemo(() => getTaipeiTodayDateString(), []);
 
@@ -270,11 +305,22 @@ export function RaceCenterPanel({
                     {/* Standardized Info Blocks */}
                     <div className="space-y-2.5">
                       {(race.venueName || race.venueAddress) && (
-                        <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3 space-y-1">
-                          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                            <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>起跑與集合會場</span>
-                          </p>
+                        <a
+                          href={mapsVenueUrl ?? '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200/80 hover:border-emerald-300 p-3 space-y-1 transition"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                              <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span>起跑與集合會場</span>
+                            </p>
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 shrink-0">
+                              <span>Google Maps</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </span>
+                          </div>
                           {race.venueName && (
                             <p className="text-xs font-semibold text-slate-900">
                               {race.venueName}
@@ -285,7 +331,7 @@ export function RaceCenterPanel({
                               {race.venueAddress}
                             </p>
                           )}
-                        </div>
+                        </a>
                       )}
 
                       {race.parkingInfo && (
@@ -591,6 +637,15 @@ export function RaceCenterPanel({
                 const hasMedia =
                   Boolean(race.certificateUrl) ||
                   (race.photoUrls && race.photoUrls.length > 0);
+                const mapsVenueUrl = buildGoogleMapsVenueUrl(
+                  race.venueName,
+                  race.venueAddress
+                );
+                const albums =
+                  race.externalAlbums && race.externalAlbums.length > 0
+                    ? race.externalAlbums
+                    : parseExternalAlbums(race.externalAlbumUrl);
+                const bibCopied = copiedBibNotice?.raceId === race.id;
 
                 return (
                   <article
@@ -629,24 +684,47 @@ export function RaceCenterPanel({
                     </div>
 
                     {/* Meta Pills */}
-                    {(race.bibNumber || race.rankNote || race.venueName) && (
+                    {(race.bibNumber ||
+                      race.rankNote ||
+                      race.venueName ||
+                      race.venueAddress) && (
                       <div className="flex flex-wrap gap-1.5 text-xs">
                         {race.bibNumber && (
-                          <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 font-medium">
-                            號碼布：{race.bibNumber}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyBibNumber(race.id, race.bibNumber!, false)
+                            }
+                            className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 px-2.5 py-1 font-semibold transition active:scale-[0.98]"
+                            title="點擊一鍵複製號碼布編號"
+                          >
+                            <span>號碼布：{race.bibNumber}</span>
+                            {bibCopied ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3 text-slate-500" />
+                            )}
+                          </button>
                         )}
                         {race.rankNote && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-0.5 font-semibold">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-1 font-semibold">
                             <Award className="w-3.5 h-3.5" />
                             <span>{race.rankNote}</span>
                           </span>
                         )}
-                        {race.venueName && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 text-slate-600 px-2.5 py-0.5">
-                            <MapPin className="w-3 h-3" />
-                            <span>{race.venueName}</span>
-                          </span>
+                        {mapsVenueUrl && (
+                          <a
+                            href={mapsVenueUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 px-2.5 py-1 font-semibold transition"
+                          >
+                            <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="truncate max-w-[200px]">
+                              {race.venueName || race.venueAddress}
+                            </span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
                         )}
                       </div>
                     )}
@@ -714,17 +792,70 @@ export function RaceCenterPanel({
                       </div>
                     )}
 
-                    {/* External Album URL */}
-                    {race.externalAlbumUrl && (
-                      <a
-                        href={race.externalAlbumUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 py-2 text-xs font-bold text-slate-800 transition"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        <span>開啟外部完整賽事相簿</span>
-                      </a>
+                    {/* Multiple External Photo Albums + Auto-Copy Bib Number */}
+                    {albums.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                            <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+                            <span>外部完整相簿（{albums.length} 組）</span>
+                          </p>
+                          {race.bibNumber && (
+                            <span className="text-xs text-slate-500">
+                              點開會自動複製號碼布
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2">
+                          {albums.map((album, idx) => (
+                            <a
+                              key={`${album.url}-${idx}`}
+                              href={album.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => {
+                                if (race.bibNumber) {
+                                  void copyBibNumber(
+                                    race.id,
+                                    race.bibNumber,
+                                    true
+                                  );
+                                }
+                              }}
+                              className="w-full flex items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/50 hover:bg-indigo-50 px-3 py-2.5 text-xs font-bold text-indigo-950 transition"
+                            >
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <ExternalLink className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                <span className="truncate">{album.label}</span>
+                              </span>
+                              <span className="text-xs font-semibold text-indigo-700 shrink-0">
+                                {race.bibNumber ? '複製號碼並開啟 ↗' : '開啟相簿 ↗'}
+                              </span>
+                            </a>
+                          ))}
+                        </div>
+
+                        {bibCopied && copiedBibNotice?.bib && (
+                          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
+                            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              已複製號碼布「{copiedBibNotice.bib}」！
+                              {copiedBibNotice.fromAlbum
+                                ? '進入相簿搜尋欄直接貼上即可找照片。'
+                                : ''}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Copy toast when clicked bib badge directly on a race without external albums */}
+                    {albums.length === 0 && bibCopied && copiedBibNotice?.bib && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>已複製號碼布「{copiedBibNotice.bib}」！</span>
+                      </div>
                     )}
 
                     {/* Footer: Edit & 2-Step Delete */}

@@ -10,6 +10,8 @@ import {
   FileBadge2,
   Loader2,
   MapPin,
+  Navigation,
+  Plus,
   RefreshCw,
   Search,
   Sparkles,
@@ -19,11 +21,18 @@ import {
   X,
 } from 'lucide-react';
 import {
+  MAX_EXTERNAL_ALBUMS,
+  inferAlbumLabelFromUrl,
+  parseExternalAlbums,
+} from '@/lib/races/albums';
+import {
   compressRaceImage,
   formatFileSize,
 } from '@/lib/races/image-compress';
 import {
   RACE_CATEGORIES,
+  buildGoogleMapsParkingUrl,
+  buildGoogleMapsVenueUrl,
   formatAverageRacePace,
   formatFinishTime,
   getDefaultDistanceForCategory,
@@ -35,6 +44,7 @@ import type {
   RaceCatalogEntry,
   RaceCategory,
   RaceEvent,
+  RaceExternalAlbum,
   RaceMediaItem,
   RaceParseDraft,
   RaceStatus,
@@ -102,8 +112,14 @@ export function RaceEditorModal({
   const [reflectionNote, setReflectionNote] = useState(
     initialRace?.reflectionNote ?? ''
   );
-  const [externalAlbumUrl, setExternalAlbumUrl] = useState(
-    initialRace?.externalAlbumUrl ?? ''
+  const [externalAlbums, setExternalAlbums] = useState<RaceExternalAlbum[]>(
+    () => {
+      const existing =
+        initialRace?.externalAlbums && initialRace.externalAlbums.length > 0
+          ? initialRace.externalAlbums
+          : parseExternalAlbums(initialRace?.externalAlbumUrl);
+      return existing.length > 0 ? existing : [{ label: '', url: '' }];
+    }
   );
   const [shareWithFriends, setShareWithFriends] = useState<boolean>(
     initialRace?.shareWithFriends ?? false
@@ -445,8 +461,15 @@ export function RaceEditorModal({
             status === 'completed' ? certificate?.path ?? null : null,
           photoPaths:
             status === 'completed' ? photos.map((p) => p.path) : [],
-          externalAlbumUrl:
-            status === 'completed' ? externalAlbumUrl.trim() || null : null,
+          externalAlbums:
+            status === 'completed'
+              ? externalAlbums
+                  .map((a) => ({
+                    label: a.label.trim(),
+                    url: a.url.trim(),
+                  }))
+                  .filter((a) => Boolean(a.url))
+              : [],
           shareWithFriends,
         }),
       });
@@ -777,9 +800,31 @@ export function RaceEditorModal({
               type="text"
               value={venueAddress}
               onChange={(e) => setVenueAddress(e.target.value)}
-              placeholder="詳細地址或區域（儲存後可一鍵 Google Maps 導航）"
+              placeholder="詳細地址或區域（填寫地標或地址即可連動 Google Maps）"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             />
+            {(venueName.trim() || venueAddress.trim()) && (
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href={buildGoogleMapsVenueUrl(venueName, venueAddress) ?? '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-2.5 text-xs font-bold transition"
+                >
+                  <Navigation className="w-3.5 h-3.5 shrink-0" />
+                  <span>Google Maps 開啟起跑點</span>
+                </a>
+                <a
+                  href={buildGoogleMapsParkingUrl(venueName, venueAddress) ?? '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white py-2 px-2.5 text-xs font-bold transition"
+                >
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span>搜尋週邊停車場</span>
+                </a>
+              </div>
+            )}
             <textarea
               rows={3}
               value={parkingInfo}
@@ -1020,19 +1065,95 @@ export function RaceEditorModal({
                 )}
               </div>
 
-              {/* External Album Link (0 KB) */}
-              <div>
-                <label className="flex items-center gap-1 text-xs font-bold text-slate-700 mb-1">
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-                  <span>外部完整相簿連結（不佔空間，選填）</span>
-                </label>
-                <input
-                  type="url"
-                  value={externalAlbumUrl}
-                  onChange={(e) => setExternalAlbumUrl(e.target.value)}
-                  placeholder="Google 相簿、尋寶網或運動筆記相簿網址"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-amber-600 focus:outline-none"
-                />
+              {/* Multiple External Photo Albums (0 KB) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <ExternalLink className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>
+                      外部完整相簿連結（最多 {MAX_EXTERNAL_ALBUMS} 組，不佔空間）
+                    </span>
+                  </label>
+                  {externalAlbums.length < MAX_EXTERNAL_ALBUMS && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExternalAlbums((prev) => [
+                          ...prev,
+                          { label: '', url: '' },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>新增相簿</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {externalAlbums.map((album, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={album.label}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setExternalAlbums((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, label: val } : item
+                              )
+                            );
+                          }}
+                          placeholder={`相簿名稱（如：運動筆記、尋寶網、Google 相簿）`}
+                          className="flex-1 min-w-0 rounded-lg border border-slate-300 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-900 focus:border-amber-600 focus:bg-white focus:outline-none"
+                        />
+                        {externalAlbums.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExternalAlbums((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600 shrink-0"
+                            aria-label="刪除此相簿"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="url"
+                        value={album.url}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setExternalAlbums((prev) =>
+                            prev.map((item, i) => {
+                              if (i !== idx) return item;
+                              const nextLabel =
+                                !item.label.trim() && val.trim().length > 8
+                                  ? inferAlbumLabelFromUrl(val)
+                                  : item.label;
+                              return { label: nextLabel, url: val };
+                            })
+                          );
+                        }}
+                        placeholder="貼上相簿網址（貼入個人搜尋結果頁網址，下次點開免重輸號碼布！）"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-amber-600 focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <p className="text-xs text-amber-900/90 leading-relaxed bg-white/80 border border-amber-200/80 rounded-xl p-2.5">
+                  💡 <strong>找照片免記號碼布技巧：</strong>
+                  只要在上方填好「號碼布編號」，之後點任何相簿按鈕時系統會<strong>自動複製您的號碼布</strong>，開網頁直接貼上即可！若直接貼上運動筆記／尋寶網的「個人搜尋結果網址」，更可一鍵直達自己的照片。
+                </p>
               </div>
 
               <label className="flex items-start gap-2.5 cursor-pointer">

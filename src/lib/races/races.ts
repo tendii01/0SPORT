@@ -206,13 +206,27 @@ export function isSafePublicFetchUrl(raw: string): {
   }
 }
 
+function buildCleanVenueQuery(
+  venueName?: string | null,
+  venueAddress?: string | null
+): string | null {
+  const name = venueName?.replace(/\s+/g, ' ').trim() ?? '';
+  const addr = venueAddress?.replace(/\s+/g, ' ').trim() ?? '';
+  if (!name && !addr) return null;
+  if (name && addr) {
+    // 避免地址已包含地標名稱（或地標已含地址）導致重複搜尋字詞
+    if (addr.includes(name)) return addr;
+    if (name.includes(addr)) return name;
+    return `${name} ${addr}`;
+  }
+  return name || addr;
+}
+
 export function buildGoogleMapsVenueUrl(
   venueName?: string | null,
   venueAddress?: string | null
 ): string | null {
-  const query = [venueName?.trim(), venueAddress?.trim()]
-    .filter(Boolean)
-    .join(' ');
+  const query = buildCleanVenueQuery(venueName, venueAddress);
   if (!query) return null;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     query
@@ -223,9 +237,7 @@ export function buildGoogleMapsParkingUrl(
   venueName?: string | null,
   venueAddress?: string | null
 ): string | null {
-  const base = [venueName?.trim(), venueAddress?.trim()]
-    .filter(Boolean)
-    .join(' ');
+  const base = buildCleanVenueQuery(venueName, venueAddress);
   if (!base) return null;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     `${base} 停車場`
