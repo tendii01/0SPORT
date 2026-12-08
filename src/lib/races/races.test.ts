@@ -9,6 +9,8 @@ import {
   buildGoogleCalendarUrl,
   buildRaceIcsContent,
   buildRaceShareMessage,
+  decodeRaceCalendarToken,
+  encodeRaceCalendarToken,
   extractStartHourMinute,
 } from './calendar.ts';
 import {
@@ -317,10 +319,18 @@ test('Google Calendar link and .ics export include Taipei start time, venue, par
   assert.ok(ics.includes('TRIGGER:-P1D'));
   assert.ok(ics.includes('TRIGGER:-PT2H'));
 
-  // Share text for family/friends includes date, Maps links, and 1-tap Google Calendar link
-  const shareText = buildRaceShareMessage(race, '爸比');
-  assert.ok(shareText.includes('爸比'));
+  // Share text for LINE is ultra-clean: title, date, and percent-encoding-free /gcal/ link
+  const token = encodeRaceCalendarToken(race);
+  assert.ok(!token.includes('%'));
+  const decoded = decodeRaceCalendarToken(token);
+  assert.equal(decoded?.name, '2026 新竹城市馬拉松');
+  assert.equal(decoded?.raceDate, '2026-11-15');
+  assert.equal(decoded?.startTime, '06:00 起跑');
+  assert.equal(decodeRaceCalendarToken('invalid!!token'), null);
+
+  const shareText = buildRaceShareMessage(race, 'https://sports.wsm.com.tw');
   assert.ok(shareText.includes('2026 新竹城市馬拉松'));
-  assert.ok(shareText.includes('google.com/maps/search/'));
-  assert.ok(shareText.includes('calendar.google.com/calendar/render'));
+  assert.ok(shareText.includes('2026/11/15'));
+  assert.ok(shareText.includes('https://sports.wsm.com.tw/gcal/'));
+  assert.equal(shareText.includes('%'), false);
 });

@@ -870,7 +870,6 @@ export function DashboardClient({
               isGuest={isGuest}
               loading={racesLoading}
               races={races}
-              userName={profile.fullName}
               initialSubTab={racesInitialSubTab}
               onRaceSaved={handleRaceSaved}
               onRaceDeleted={handleRaceDeleted}

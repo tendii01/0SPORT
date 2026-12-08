@@ -7,6 +7,7 @@ import {
   buildGoogleMapsParkingUrl,
   buildGoogleMapsVenueUrl,
   getRaceCategoryShortLabel,
+  isValidRaceCategory,
 } from './races.ts';
 
 export type CalendarShareableRace = Pick<
@@ -277,48 +278,142 @@ function formatRaceDateZh(dateStr: string): string {
   return `${parts[0]}/${pad2(parts[1])}/${pad2(parts[2])}（週${wd}）`;
 }
 
+function toBase64Url(utf8Text: string): string {
+  const bytes = new TextEncoder().encode(utf8Text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const base64 =
+    typeof btoa === 'function'
+      ? btoa(binary)
+      : Buffer.from(bytes).toString('base64');
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(token: string): string | null {
+  if (!token || token.length > 800 || !/^[A-Za-z0-9_-]+$/.test(token)) {
+    return null;
+  }
+  try {
+    const padded = token
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(token.length / 4) * 4, '=');
+    let bytes: Uint8Array;
+    if (typeof atob === 'function') {
+      const binary = atob(padded);
+      bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+    } else {
+      bytes = new Uint8Array(Buffer.from(padded, 'base64'));
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * 產生適合透過 LINE／訊息分享給家人或朋友的賽事卡片文字（含會場地圖、停車與一鍵加入 Google 行事曆連結）
+ * 將賽事精簡公開資訊編碼為不含中文字與 % 亂碼的短網址代碼（供 LINE 分享使用）
+ */
+export function encodeRaceCalendarToken(race: CalendarShareableRace): string {
+  const payload: Record<string, string | number> = {
+    n: race.name.trim().slice(0, 60),
+    d: race.raceDate.slice(0, 10),
+    c: race.category,
+  };
+  if (race.startTime?.trim()) {
+    payload.t = race.startTime.trim().slice(0, 30);
+  }
+  if (typeof race.distanceKm === 'number' && Number.isFinite(race.distanceKm) && race.distanceKm > 0) {
+    payload.k = race.distanceKm;
+  }
+  if (race.venueName?.trim()) {
+    payload.v = race.venueName.trim().slice(0, 50);
+  }
+  return toBase64Url(JSON.stringify(payload));
+}
+
+/**
+ * 解碼 LINE 分享短網址代碼，嚴格驗證格式（僅能還原成 Google 行事曆／.ics 行程，無法作為任意網址轉址）
+ */
+export function decodeRaceCalendarToken(
+  token: string
+): CalendarShareableRace | null {
+  const decoded = fromBase64Url(token);
+  if (!decoded) return null;
+  try {
+    const raw = JSON.parse(decoded) as Record<string, unknown>;
+    const name = typeof raw.n === 'string' ? raw.n.trim().slice(0, 60) : '';
+    const raceDate =
+      typeof raw.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.d.trim())
+        ? raw.d.trim()
+        : '';
+    if (!name || !raceDate) return null;
+
+    const category: RaceCategory = isValidRaceCategory(raw.c)
+      ? raw.c
+      : 'half_marathon';
+    const distanceKm =
+      typeof raw.k === 'number' && Number.isFinite(raw.k) && raw.k > 0 && raw.k <= 500
+        ? raw.k
+        : null;
+    const startTime =
+      typeof raw.t === 'string' && raw.t.trim()
+        ? raw.t.trim().slice(0, 30)
+        : null;
+    const venueName =
+      typeof raw.v === 'string' && raw.v.trim()
+        ? raw.v.trim().slice(0, 50)
+        : null;
+
+    return {
+      id: `shared-${raceDate}`,
+      name,
+      raceDate,
+      startTime,
+      category,
+      distanceKm,
+      venueName,
+      venueAddress: null,
+      parkingInfo: null,
+      logisticsNotes: null,
+      officialUrl: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildSharedCalendarPageUrl(
+  race: CalendarShareableRace,
+  origin: string = 'https://sports.wsm.com.tw'
+): string {
+  const base = origin.replace(/\/+$/, '');
+  return `${base}/gcal/${encodeRaceCalendarToken(race)}`;
+}
+
+/**
+ * 產生極簡乾淨的 LINE 分享訊息（僅保留標題、日期與無亂碼的 Google 行事曆加入連結）
  */
 export function buildRaceShareMessage(
   race: CalendarShareableRace,
-  senderName?: string
+  origin: string = 'https://sports.wsm.com.tw'
 ): string {
   const catShort = getRaceCategoryShortLabel(race.category);
   const distText = race.distanceKm ? ` ${race.distanceKm}K` : '';
-  const header = senderName?.trim()
-    ? `🏃 ${senderName.trim()} 分享一場賽事行程給你：`
-    : '🏃 分享一場路跑賽事行程給你：';
+  const dateLine = `${formatRaceDateZh(race.raceDate)}${
+    race.startTime ? ` ${race.startTime}` : ''
+  }`;
+  const shareUrl = buildSharedCalendarPageUrl(race, origin);
 
-  const lines: string[] = [
-    header,
-    `【${race.name}】（${catShort}${distText}）`,
-    `📅 日期：${formatRaceDateZh(race.raceDate)}${
-      race.startTime ? ` ${race.startTime}` : ''
-    }`,
-  ];
-
-  const location = buildEventLocation(race);
-  if (location) {
-    lines.push(`📍 會場：${location}`);
-  }
-  if (race.parkingInfo) {
-    lines.push(`🅿️ 停車交通：${race.parkingInfo.trim().slice(0, 220)}`);
-  }
-
-  const venueMap = buildGoogleMapsVenueUrl(race.venueName, race.venueAddress);
-  const parkingMap = buildGoogleMapsParkingUrl(race.venueName, race.venueAddress);
-  if (venueMap) {
-    lines.push(`🗺️ 會場 Google Maps：${venueMap}`);
-  }
-  if (parkingMap) {
-    lines.push(`🚗 找週邊停車場：${parkingMap}`);
-  }
-  if (race.officialUrl) {
-    lines.push(`🌐 賽事官網：${race.officialUrl}`);
-  }
-
-  lines.push(`📆 一鍵加入你的 Google 行事曆：${buildGoogleCalendarUrl(race)}`);
-
-  return lines.join('\n');
+  return [
+    `🏃 ${race.name}（${catShort}${distText}）`,
+    `📅 ${dateLine}`,
+    `📆 加入 Google 行事曆：`,
+    shareUrl,
+  ].join('\n');
 }

@@ -52,7 +52,6 @@ interface RaceCenterPanelProps {
   isGuest: boolean;
   loading: boolean;
   races: RaceEvent[];
-  userName?: string;
   initialSubTab?: 'upcoming' | 'completed';
   onRaceSaved: (race: RaceEvent) => void;
   onRaceDeleted: (raceId: string) => Promise<void>;
@@ -74,7 +73,6 @@ export function RaceCenterPanel({
   isGuest,
   loading,
   races,
-  userName,
   initialSubTab = 'upcoming',
   onRaceSaved,
   onRaceDeleted,
@@ -106,12 +104,16 @@ export function RaceCenterPanel({
   >(null);
 
   const handleShareRaceExternal = async (race: RaceEvent) => {
-    const shareText = buildRaceShareMessage(race, userName);
+    const origin =
+      typeof window !== 'undefined' && window.location.origin
+        ? window.location.origin
+        : 'https://sports.wsm.com.tw';
+    const shareText = buildRaceShareMessage(race, origin);
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `賽事行程：${race.name}`,
+          title: race.name,
           text: shareText,
         });
         return;
