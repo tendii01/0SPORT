@@ -1,0 +1,188 @@
+import crypto from 'node:crypto';
+import { NextResponse } from 'next/server';
+import {
+  checkRateLimit,
+  checkSameOrigin,
+} from '@/lib/security/guard';
+import {
+  createServerSupabaseClient,
+  isServerSupabaseConfigured,
+} from '@/lib/supabase/server';
+
+const RACE_MEDIA_BUCKET = 'race-media';
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB 硬上限（前端壓縮後通常約 120~250 KB）
+const SIGNED_URL_TTL_SECONDS = 3600;
+
+function detectImageTypeFromMagicBytes(
+  bytes: Uint8Array
+): { mime: 'image/jpeg' | 'image/png' | 'image/webp'; ext: 'jpg' | 'png' | 'webp' } | null {
+  if (bytes.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  // WebP: RIFF .... WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+
+  return null;
+}
+
+export async function POST(request: Request) {
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+  }
+
+  if (!isServerSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: '尚未設定帳號與檔案儲存環境' },
+      { status: 400 }
+    );
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: '請先登入帳號' }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`races:media:upload:${user.id}`, 20, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: '上傳過於頻繁，請稍候再試' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json({ error: '無效的上傳格式' }, { status: 400 });
+  }
+
+  const file = formData.get('file');
+  const rawKind = formData.get('kind');
+  const kind = rawKind === 'certificate' ? 'certificate' : 'photo';
+
+  if (!(file instanceof File)) {
+    return NextResponse.json({ error: '請選擇要上傳的圖片檔案' }, { status: 400 });
+  }
+
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    return NextResponse.json(
+      { error: '圖片大小超過 2 MB 上限，請重新選擇或壓縮後上傳' },
+      { status: 413 }
+    );
+  }
+
+  const buffer = new Uint8Array(await file.arrayBuffer());
+  const detected = detectImageTypeFromMagicBytes(buffer);
+  if (!detected) {
+    return NextResponse.json(
+      { error: '僅支援 JPG、PNG 或 WebP 圖片格式' },
+      { status: 400 }
+    );
+  }
+
+  const storagePath = `${user.id}/${kind}/${crypto.randomUUID()}.${detected.ext}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from(RACE_MEDIA_BUCKET)
+    .upload(storagePath, buffer, {
+      contentType: detected.mime,
+      upsert: false,
+    });
+
+  if (uploadErr) {
+    return NextResponse.json(
+      { error: '上傳圖片失敗，請稍後再試' },
+      { status: 500 }
+    );
+  }
+
+  const { data: signed } = await supabase.storage
+    .from(RACE_MEDIA_BUCKET)
+    .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+
+  return NextResponse.json({
+    ok: true,
+    path: storagePath,
+    signedUrl: signed?.signedUrl ?? '',
+    bytes: buffer.byteLength,
+  });
+}
+
+export async function DELETE(request: Request) {
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+  }
+
+  if (!isServerSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: '尚未設定帳號與檔案儲存環境' },
+      { status: 400 }
+    );
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: '請先登入帳號' }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`races:media:delete:${user.id}`, 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: '操作過於頻繁，請稍候再試' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
+  }
+
+  const { searchParams } = new URL(request.url);
+  const path = searchParams.get('path')?.trim() ?? '';
+  if (!path || !path.startsWith(`${user.id}/`) || path.includes('..')) {
+    return NextResponse.json({ error: '無效的圖片路徑' }, { status: 400 });
+  }
+
+  const { error } = await supabase.storage
+    .from(RACE_MEDIA_BUCKET)
+    .remove([path]);
+
+  if (error) {
+    return NextResponse.json(
+      { error: '刪除圖片失敗，請稍後再試' },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true });
+}

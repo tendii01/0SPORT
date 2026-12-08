@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  Activity,
   ArrowRightLeft,
   BarChart3,
   BookOpen,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
+  Trophy,
   Watch,
 } from 'lucide-react';
 import { MobileShell, type NavTabId } from '@/components/layout/MobileShell';
@@ -30,6 +32,8 @@ import { TrainingAcademyPanel } from '@/components/academy/TrainingAcademyPanel'
 import { PersonalBioCard } from '@/components/profile/PersonalBioCard';
 import { FriendsHubPanel } from '@/components/social/FriendsHubPanel';
 import { FriendsSummaryCard } from '@/components/social/FriendsSummaryCard';
+import { RaceCenterPanel } from '@/components/races/RaceCenterPanel';
+import { RacesSummaryCard } from '@/components/races/RacesSummaryCard';
 import { getPersonaConfig } from '@/config/personas';
 import {
   deleteGuestWorkout,
@@ -62,6 +66,7 @@ import type {
   OnboardingAnswerValue,
   PersonaId,
   PersonalBioProfile,
+  RaceEvent,
   RunnerSchedulePreferences,
   SocialPrivacySettings,
   UserAcademyVideoPrefs,
@@ -91,6 +96,14 @@ export function DashboardClient({
   const [trendsSubTab, setTrendsSubTab] = useState<'analytics' | 'academy'>(
     'analytics'
   );
+  const [workoutsSubTab, setWorkoutsSubTab] = useState<'logs' | 'races'>(
+    'logs'
+  );
+  const [racesInitialSubTab, setRacesInitialSubTab] = useState<
+    'upcoming' | 'completed'
+  >('upcoming');
+  const [racesLoading, setRacesLoading] = useState(!isGuest);
+  const [races, setRaces] = useState<RaceEvent[]>([]);
   const [openBioOnProfile, setOpenBioOnProfile] = useState(false);
   const [workoutEntryMode, setWorkoutEntryMode] = useState<
     'none' | 'import' | 'manual'
@@ -152,9 +165,28 @@ export function DashboardClient({
     }
   }, [isGuest]);
 
+  const loadRaces = useCallback(async () => {
+    if (isGuest) {
+      setRacesLoading(false);
+      return;
+    }
+    setRacesLoading(true);
+    try {
+      const res = await fetch('/api/races', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { races?: RaceEvent[] };
+      setRaces(Array.isArray(data.races) ? data.races : []);
+    } catch {
+      // ignore transient network failure
+    } finally {
+      setRacesLoading(false);
+    }
+  }, [isGuest]);
+
   useEffect(() => {
     void loadFriendsFeed();
-  }, [loadFriendsFeed]);
+    void loadRaces();
+  }, [loadFriendsFeed, loadRaces]);
 
   // 處理從邀請連結完成登入／接受邀請導回時的頁籤與歡迎提示
   useEffect(() => {
@@ -463,13 +495,57 @@ export function DashboardClient({
     }
   };
 
+  const handleOpenRaces = (subTab: 'upcoming' | 'completed') => {
+    setRacesInitialSubTab(subTab);
+    setWorkoutsSubTab('races');
+    setActiveTab('workouts');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleRaceSaved = (saved: RaceEvent) => {
+    setRaces((prev) => {
+      const others = prev.filter((r) => r.id !== saved.id);
+      return [saved, ...others];
+    });
+    // 若同步到進階跑者 AI 排課，重新刷新伺服器狀態讓排課條件保持最新
+    if (saved.syncToAiPlan) {
+      router.refresh();
+    }
+  };
+
+  const handleRaceDeleted = async (raceId: string) => {
+    const prev = races;
+    setRaces((list) => list.filter((r) => r.id !== raceId));
+    try {
+      const res = await fetch(`/api/races?id=${encodeURIComponent(raceId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        setRaces(prev);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setRaces(prev);
+    }
+  };
+
   const friendsSummarySlot = !isGuest ? (
-    <FriendsSummaryCard
-      friends={friends}
-      receivedCheersToday={receivedCheersToday}
-      loading={friendsLoading}
-      onOpenFriendsHub={handleOpenFriendsHub}
-    />
+    <div className="space-y-3">
+      <RacesSummaryCard
+        races={races}
+        loading={racesLoading}
+        onOpenRaces={handleOpenRaces}
+      />
+      <FriendsSummaryCard
+        friends={friends}
+        receivedCheersToday={receivedCheersToday}
+        loading={friendsLoading}
+        onOpenFriendsHub={handleOpenFriendsHub}
+      />
+    </div>
   ) : null;
 
   // 全族群選填：儲存個人身體與作息檔案（免資料庫遷移）
@@ -650,7 +726,10 @@ export function DashboardClient({
             recentWorkouts={workouts}
             decision={liveDecision}
             onGoToCheckin={() => setActiveTab('checkin')}
-            onGoToWorkouts={() => setActiveTab('workouts')}
+            onGoToWorkouts={() => {
+              setWorkoutsSubTab('logs');
+              setActiveTab('workouts');
+            }}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
             friendsSummarySlot={friendsSummarySlot}
@@ -663,7 +742,10 @@ export function DashboardClient({
             decision={liveDecision}
             plannedIntensity={plannedIntensity}
             onGoToCheckin={() => setActiveTab('checkin')}
-            onGoToWorkouts={() => setActiveTab('workouts')}
+            onGoToWorkouts={() => {
+              setWorkoutsSubTab('logs');
+              setActiveTab('workouts');
+            }}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
             friendsSummarySlot={friendsSummarySlot}
@@ -677,7 +759,10 @@ export function DashboardClient({
             recentWorkouts={workouts}
             decision={liveDecision}
             onGoToCheckin={() => setActiveTab('checkin')}
-            onGoToWorkouts={() => setActiveTab('workouts')}
+            onGoToWorkouts={() => {
+              setWorkoutsSubTab('logs');
+              setActiveTab('workouts');
+            }}
             onUpgradeStarter={handleUpgradeStarter}
             onOpenAcademy={handleOpenAcademy}
             onGoToProfileBio={handleGoToProfileBio}
@@ -692,10 +777,12 @@ export function DashboardClient({
             plannedIntensity={plannedIntensity}
             onGoToCheckin={() => setActiveTab('checkin')}
             onGoToWorkouts={() => {
+              setWorkoutsSubTab('logs');
               setWorkoutEntryMode('none');
               setActiveTab('workouts');
             }}
             onOpenStravaNotice={() => {
+              setWorkoutsSubTab('logs');
               setWorkoutEntryMode('import');
               setActiveTab('workouts');
             }}
@@ -721,112 +808,154 @@ export function DashboardClient({
 
       {activeTab === 'workouts' && (
         <div className="px-5 py-5 space-y-4">
-          {profile.personaId === 'advanced_runner' ? (
-            <div className="space-y-2.5">
-              <div className="space-y-0.5 px-0.5">
-                <h2 className="text-lg font-bold tracking-tight text-slate-900">
-                  紀錄跑步訓練
-                </h2>
-                <p className="text-xs text-slate-600">
-                  以下兩種方式<strong>擇一紀錄即可</strong>，不需同時填寫：
-                </p>
-              </div>
+          {/* 運動紀錄 / 賽事與百馬 雙分頁切換器 */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
+            <button
+              type="button"
+              onClick={() => setWorkoutsSubTab('logs')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                workoutsSubTab === 'logs'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Activity className="w-4 h-4 shrink-0" />
+              <span>運動紀錄</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkoutsSubTab('races')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                workoutsSubTab === 'races'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>賽事與百馬</span>
+            </button>
+          </div>
 
-              {/* 選項 1：單行文字選項 — 穿戴裝置匯入 */}
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setWorkoutEntryMode((prev) =>
-                      prev === 'import' ? 'none' : 'import'
-                    )
-                  }
-                  className={`w-full flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-[0.99] ${
-                    workoutEntryMode === 'import'
-                      ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950'
-                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-900'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5 text-sm font-bold truncate">
-                    <Watch className="w-5 h-5 text-orange-500 shrink-0" />
-                    <span className="truncate">
-                      穿戴裝置匯入（Garmin / COROS）
-                    </span>
-                  </span>
-                  {workoutEntryMode === 'import' ? (
-                    <ChevronDown className="w-5 h-5 text-indigo-600 shrink-0" />
-                  ) : (
-                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
-                  )}
-                </button>
-
-                {workoutEntryMode === 'import' && (
-                  <WearableHub
-                    profile={profile}
-                    isGuest={isGuest}
-                    onWorkoutsImported={handleWearableImported}
-                  />
-                )}
-              </div>
-
-              {/* 選項 2：單行文字選項 — 手動新增跑步訓練紀錄 */}
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setWorkoutEntryMode((prev) =>
-                      prev === 'manual' ? 'none' : 'manual'
-                    )
-                  }
-                  className={`w-full flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-[0.99] ${
-                    workoutEntryMode === 'manual'
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-900'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5 text-sm font-bold truncate">
-                    <Edit3
-                      className={`w-5 h-5 shrink-0 ${
-                        workoutEntryMode === 'manual'
-                          ? 'text-emerald-400'
-                          : 'text-emerald-600'
-                      }`}
-                    />
-                    <span className="truncate">手動新增跑步訓練紀錄</span>
-                  </span>
-                  {workoutEntryMode === 'manual' ? (
-                    <ChevronDown className="w-5 h-5 text-white shrink-0" />
-                  ) : (
-                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
-                  )}
-                </button>
-
-                {workoutEntryMode === 'manual' && (
-                  <WorkoutLogForm
-                    key={profile.personaId}
-                    profile={profile}
-                    isGuest={isGuest}
-                    recentWorkouts={workouts}
-                    onWorkoutAdded={handleWorkoutAdded}
-                  />
-                )}
-              </div>
-            </div>
-          ) : (
-            <WorkoutLogForm
-              key={profile.personaId}
-              profile={profile}
+          {workoutsSubTab === 'races' ? (
+            <RaceCenterPanel
+              key={racesInitialSubTab}
               isGuest={isGuest}
-              recentWorkouts={workouts}
-              onWorkoutAdded={handleWorkoutAdded}
+              loading={racesLoading}
+              races={races}
+              initialSubTab={racesInitialSubTab}
+              onRaceSaved={handleRaceSaved}
+              onRaceDeleted={handleRaceDeleted}
             />
-          )}
+          ) : (
+            <>
+              {profile.personaId === 'advanced_runner' ? (
+                <div className="space-y-2.5">
+                  <div className="space-y-0.5 px-0.5">
+                    <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                      紀錄跑步訓練
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      以下兩種方式<strong>擇一紀錄即可</strong>，不需同時填寫：
+                    </p>
+                  </div>
 
-          <WorkoutHistoryList
-            personaId={profile.personaId}
-            workouts={workouts}
-            onDelete={handleWorkoutDelete}
-          />
+                  {/* 選項 1：單行文字選項 — 穿戴裝置匯入 */}
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWorkoutEntryMode((prev) =>
+                          prev === 'import' ? 'none' : 'import'
+                        )
+                      }
+                      className={`w-full flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-[0.99] ${
+                        workoutEntryMode === 'import'
+                          ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950'
+                          : 'border-slate-200 bg-white hover:border-slate-300 text-slate-900'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 text-sm font-bold truncate">
+                        <Watch className="w-5 h-5 text-orange-500 shrink-0" />
+                        <span className="truncate">
+                          穿戴裝置匯入（Garmin / COROS）
+                        </span>
+                      </span>
+                      {workoutEntryMode === 'import' ? (
+                        <ChevronDown className="w-5 h-5 text-indigo-600 shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                      )}
+                    </button>
+
+                    {workoutEntryMode === 'import' && (
+                      <WearableHub
+                        profile={profile}
+                        isGuest={isGuest}
+                        onWorkoutsImported={handleWearableImported}
+                      />
+                    )}
+                  </div>
+
+                  {/* 選項 2：單行文字選項 — 手動新增跑步訓練紀錄 */}
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWorkoutEntryMode((prev) =>
+                          prev === 'manual' ? 'none' : 'manual'
+                        )
+                      }
+                      className={`w-full flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3.5 text-left transition active:scale-[0.99] ${
+                        workoutEntryMode === 'manual'
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white hover:border-slate-300 text-slate-900'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 text-sm font-bold truncate">
+                        <Edit3
+                          className={`w-5 h-5 shrink-0 ${
+                            workoutEntryMode === 'manual'
+                              ? 'text-emerald-400'
+                              : 'text-emerald-600'
+                          }`}
+                        />
+                        <span className="truncate">手動新增跑步訓練紀錄</span>
+                      </span>
+                      {workoutEntryMode === 'manual' ? (
+                        <ChevronDown className="w-5 h-5 text-white shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                      )}
+                    </button>
+
+                    {workoutEntryMode === 'manual' && (
+                      <WorkoutLogForm
+                        key={profile.personaId}
+                        profile={profile}
+                        isGuest={isGuest}
+                        recentWorkouts={workouts}
+                        onWorkoutAdded={handleWorkoutAdded}
+                      />
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <WorkoutLogForm
+                  key={profile.personaId}
+                  profile={profile}
+                  isGuest={isGuest}
+                  recentWorkouts={workouts}
+                  onWorkoutAdded={handleWorkoutAdded}
+                />
+              )}
+
+              <WorkoutHistoryList
+                personaId={profile.personaId}
+                workouts={workouts}
+                onDelete={handleWorkoutDelete}
+              />
+            </>
+          )}
         </div>
       )}
 

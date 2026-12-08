@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  extractReadableTextFromHtml,
+  parseRaceInfoFallback,
+} from './parser.ts';
+import {
+  buildGoogleMapsParkingUrl,
+  buildGoogleMapsVenueUrl,
+  computeRaceMilestoneStats,
+  formatAverageRacePace,
+  formatFinishTime,
+  getDaysUntilRace,
+  isSafePublicFetchUrl,
+  parseFinishTimeToSeconds,
+  sanitizeExternalHttpUrl,
+} from './races.ts';
+import type { RaceEvent } from '../../types/index.ts';
+
+test('finish time parsing, formatting, and pace calculation', () => {
+  assert.equal(parseFinishTimeToSeconds('3:48:20'), 3 * 3600 + 48 * 60 + 20);
+  assert.equal(parseFinishTimeToSeconds('01:55:05'), 1 * 3600 + 55 * 60 + 5);
+  assert.equal(parseFinishTimeToSeconds('52:30'), 52 * 60 + 30);
+  assert.equal(parseFinishTimeToSeconds('3:75:00'), null);
+  assert.equal(parseFinishTimeToSeconds('invalid'), null);
+
+  assert.equal(formatFinishTime(3 * 3600 + 48 * 60 + 20), '3:48:20');
+  assert.equal(formatFinishTime(null), '--:--:--');
+
+  assert.equal(formatAverageRacePace(115 * 60, 21.1), '5:27 /km');
+  assert.equal(formatAverageRacePace(null, 21.1), null);
+});
+
+test('SSRF protection blocks localhost and private IP ranges while allowing public race sites', () => {
+  assert.equal(
+    isSafePublicFetchUrl('https://www.hsinchucitymarathon.com/info').ok,
+    true
+  );
+  assert.equal(isSafePublicFetchUrl('http://localhost:3000/admin').ok, false);
+  assert.equal(isSafePublicFetchUrl('http://127.0.0.1/secret').ok, false);
+  assert.equal(
+    isSafePublicFetchUrl('http://169.254.169.254/latest/meta-data/').ok,
+    false
+  );
+  assert.equal(isSafePublicFetchUrl('http://192.168.1.10/').ok, false);
+  assert.equal(isSafePublicFetchUrl('http://10.0.0.1/').ok, false);
+  assert.equal(isSafePublicFetchUrl('javascript:alert(1)').ok, false);
+  assert.equal(sanitizeExternalHttpUrl('javascript:alert(1)'), null);
+  assert.equal(
+    sanitizeExternalHttpUrl('bao-ming.com/eb/content/1234'),
+    'https://bao-ming.com/eb/content/1234'
+  );
+});
+
+test('Google Maps venue & parking links and countdown days', () => {
+  const venueUrl = buildGoogleMapsVenueUrl('新竹市樹林頭公園', '新竹市北區東大路二段');
+  assert.ok(venueUrl?.includes('google.com/maps/search/'));
+  assert.ok(venueUrl?.includes(encodeURIComponent('新竹市樹林頭公園')));
+
+  const parkingUrl = buildGoogleMapsParkingUrl('新竹市樹林頭公園');
+  assert.ok(parkingUrl?.includes(encodeURIComponent('停車場')));
+
+  assert.equal(getDaysUntilRace('2026-12-20', '2026-12-08'), 12);
+  assert.equal(getDaysUntilRace('2026-12-08', '2026-12-08'), 0);
+  assert.equal(getDaysUntilRace('2026-12-06', '2026-12-08'), -2);
+});
+
+test('computeRaceMilestoneStats calculates full/half counts, total km, PB, and next milestone', () => {
+  const sample: RaceEvent[] = [
+    {
+      id: '1',
+      userId: 'u1',
+      status: 'completed',
+      name: '新竹城市馬拉松',
+      raceDate: '2026-11-15',
+      category: 'full_marathon',
+      distanceKm: 42.2,
+      syncToAiPlan: false,
+      finishTimeSeconds: 3 * 3600 + 52 * 60,
+      photoPaths: [],
+      shareWithFriends: false,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: '2',
+      userId: 'u1',
+      status: 'completed',
+      name: '台北馬拉松',
+      raceDate: '2025-12-21',
+      category: 'full_marathon',
+      distanceKm: 42.2,
+      syncToAiPlan: false,
+      finishTimeSeconds: 3 * 3600 + 44 * 60 + 10,
+      photoPaths: [],
+      shareWithFriends: false,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: '3',
+      userId: 'u1',
+      status: 'completed',
+      name: '萬金石半馬',
+      raceDate: '2026-03-15',
+      category: 'half_marathon',
+      distanceKm: 21.1,
+      syncToAiPlan: false,
+      finishTimeSeconds: 1 * 3600 + 50 * 60,
+      photoPaths: [],
+      shareWithFriends: false,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: '4',
+      userId: 'u1',
+      status: 'upcoming',
+      name: '未來賽事',
+      raceDate: '2027-01-10',
+      category: 'full_marathon',
+      distanceKm: 42.2,
+      syncToAiPlan: true,
+      photoPaths: [],
+      shareWithFriends: false,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+
+  const stats = computeRaceMilestoneStats(sample);
+  assert.equal(stats.totalCompleted, 3);
+  assert.equal(stats.fullCount, 2);
+  assert.equal(stats.halfCount, 1);
+  assert.equal(stats.marathonMilestoneCount, 2);
+  assert.equal(stats.nextMilestoneTarget, 10);
+  assert.equal(stats.totalDistanceKm, 105.5);
+  assert.equal(stats.fullPbSeconds, 3 * 3600 + 44 * 60 + 10);
+  assert.equal(stats.halfPbSeconds, 1 * 3600 + 50 * 60);
+});
+
+test('HTML text extractor and fallback brochure parser extract ROC dates, distance, venue, and parking', () => {
+  const html = `
+    <html>
+      <head><title>2026 新竹城市馬拉松 | 官方網站</title><script>var x=1;</script></head>
+      <body>
+        <h1>2026 新竹城市馬拉松</h1>
+        <p>比賽日期：民國115年11月15日 06:00 起跑</p>
+        <p>組別：全程馬拉松 42.195K / 半程馬拉松 21K</p>
+        <p>活動會場：新竹市樹林頭公園</p>
+        <p>週邊停車：東大路二段公有停車場、新竹空軍基地接駁專車</p>
+      </body>
+    </html>
+  `;
+
+  const cleanText = extractReadableTextFromHtml(html);
+  assert.ok(!cleanText.includes('var x=1'));
+  assert.ok(cleanText.includes('新竹市樹林頭公園'));
+
+  const draft = parseRaceInfoFallback(cleanText, 'https://example.com/race');
+  assert.equal(draft.raceDate, '2026-11-15');
+  assert.equal(draft.startTime, '06:00 起跑');
+  assert.equal(draft.category, 'full_marathon');
+  assert.equal(draft.venueName, '新竹市樹林頭公園');
+  assert.ok(draft.parkingInfo?.includes('停車場'));
+});

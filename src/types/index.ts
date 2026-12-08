@@ -460,3 +460,76 @@ export interface InviterPreview {
   avatarUrl?: string | null;
   personaId?: PersonaId;
 }
+
+export type RaceStatus = 'upcoming' | 'completed';
+
+export type RaceCategory =
+  | 'full_marathon'
+  | 'half_marathon'
+  | 'ultra_marathon'
+  | '10k'
+  | '5k'
+  | 'trail'
+  | 'walk_fun'
+  | 'other';
+
+export interface RaceMediaItem {
+  path: string;
+  signedUrl: string;
+}
+
+export interface RaceEvent {
+  id: string;
+  userId: string;
+  status: RaceStatus;
+  name: string;
+  raceDate: string; // YYYY-MM-DD
+  startTime?: string | null;
+  category: RaceCategory;
+  distanceKm?: number | null;
+  officialUrl?: string | null;
+  venueName?: string | null;
+  venueAddress?: string | null;
+  parkingInfo?: string | null;
+  logisticsNotes?: string | null;
+  syncToAiPlan: boolean;
+  finishTimeSeconds?: number | null;
+  bibNumber?: string | null;
+  rankNote?: string | null;
+  reflectionNote?: string | null;
+  certificatePath?: string | null;
+  certificateUrl?: string | null;
+  photoPaths: string[];
+  photoUrls?: RaceMediaItem[];
+  externalAlbumUrl?: string | null;
+  shareWithFriends: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RaceParseDraft {
+  name?: string;
+  raceDate?: string;
+  startTime?: string;
+  category?: RaceCategory;
+  distanceKm?: number | null;
+  officialUrl?: string;
+  venueName?: string;
+  venueAddress?: string;
+  parkingInfo?: string;
+  logisticsNotes?: string;
+}
+
+export interface RaceMilestoneStats {
+  totalCompleted: number;
+  fullCount: number;
+  halfCount: number;
+  ultraCount: number;
+  otherCount: number;
+  /** 計入百馬（全馬 + 超馬）總數 */
+  marathonMilestoneCount: number;
+  nextMilestoneTarget: number;
+  totalDistanceKm: number;
+  fullPbSeconds: number | null;
+  halfPbSeconds: number | null;
+}
