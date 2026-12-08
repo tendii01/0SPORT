@@ -6,6 +6,11 @@ import {
   serializeExternalAlbums,
 } from './albums.ts';
 import {
+  buildGoogleCalendarUrl,
+  buildRaceIcsContent,
+  extractStartHourMinute,
+} from './calendar.ts';
+import {
   buildCatalogDedupeKey,
   extractCandidateRaceNameFromText,
   normalizeRaceNameForKey,
@@ -256,4 +261,58 @@ test('multiple external albums parse legacy single URL, infer Taiwan race photo 
       '新竹市北區樹林頭公園'
     )}`
   );
+});
+
+test('Google Calendar link and .ics export include Taipei start time, venue, parking, and reminders', () => {
+  assert.deepEqual(extractStartHourMinute('06:00 起跑（05:30 檢錄）'), {
+    hour: 6,
+    minute: 0,
+  });
+  assert.equal(extractStartHourMinute('待定'), null);
+
+  const race: RaceEvent = {
+    id: 'race-cal-1',
+    userId: 'u1',
+    status: 'upcoming',
+    name: '2026 新竹城市馬拉松',
+    raceDate: '2026-11-15',
+    startTime: '06:00 起跑',
+    category: 'half_marathon',
+    distanceKm: 21.1,
+    venueName: '新竹市樹林頭公園',
+    venueAddress: '新竹市北區東大路二段',
+    parkingInfo: '東大路公有停車場',
+    logisticsNotes: '05:30 寄物截止',
+    officialUrl: 'https://example.com/hsinchu',
+    syncToAiPlan: true,
+    photoPaths: [],
+    shareWithFriends: false,
+    createdAt: '',
+    updatedAt: '',
+  };
+
+  const gcalUrl = buildGoogleCalendarUrl(race);
+  const parsed = new URL(gcalUrl);
+  assert.equal(parsed.hostname, 'calendar.google.com');
+  assert.equal(parsed.searchParams.get('ctz'), 'Asia/Taipei');
+  assert.equal(
+    parsed.searchParams.get('dates'),
+    '20261115T060000/20261115T093000'
+  );
+  assert.ok(parsed.searchParams.get('text')?.includes('新竹城市馬拉松'));
+  assert.ok(parsed.searchParams.get('location')?.includes('樹林頭公園'));
+  assert.ok(parsed.searchParams.get('details')?.includes('東大路公有停車場'));
+
+  // All-day fallback when startTime is missing
+  const allDayUrl = new URL(
+    buildGoogleCalendarUrl({ ...race, startTime: null })
+  );
+  assert.equal(allDayUrl.searchParams.get('dates'), '20261115/20261116');
+
+  // .ics UTC conversion (06:00 Asia/Taipei = previous day 22:00Z) + VALARM
+  const ics = buildRaceIcsContent(race);
+  assert.ok(ics.includes('DTSTART:20261114T220000Z'));
+  assert.ok(ics.includes('DTEND:20261115T013000Z'));
+  assert.ok(ics.includes('TRIGGER:-P1D'));
+  assert.ok(ics.includes('TRIGGER:-PT2H'));
 });
