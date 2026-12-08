@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import {
+  buildCatalogDedupeKey,
+  normalizeRaceNameForKey,
+  normalizeRaceUrlForLookup,
+} from '@/lib/races/catalog';
+import {
   getDefaultDistanceForCategory,
   isValidRaceCategory,
   isValidRaceStatus,
@@ -454,6 +459,47 @@ export async function POST(request: Request) {
 
   // 同步更新進階跑者 AI 賽前減量排課
   await syncUpcomingRacesToAiSchedule(supabase, user.id);
+
+  // 同步將「公開簡章欄位」收錄／補充至共用賽事資料庫（絕不寫入任何個人成績、號碼布或私密筆記）
+  const hasPublicInfo = Boolean(
+    savedRow.official_url ||
+      savedRow.venue_name ||
+      savedRow.venue_address ||
+      savedRow.parking_info ||
+      savedRow.logistics_notes
+  );
+  if (hasPublicInfo && savedRow.name.trim().length >= 2) {
+    const normUrl = normalizeRaceUrlForLookup(savedRow.official_url);
+    const dedupeKey = buildCatalogDedupeKey({
+      normalizedUrl: normUrl,
+      name: savedRow.name,
+      raceDate: savedRow.race_date,
+    });
+    if (dedupeKey) {
+      try {
+        await supabase.rpc('upsert_race_catalog_entry', {
+          p_dedupe_key: dedupeKey,
+          p_normalized_url: normUrl,
+          p_official_url: savedRow.official_url,
+          p_name: savedRow.name,
+          p_normalized_name: normalizeRaceNameForKey(savedRow.name),
+          p_race_date: savedRow.race_date,
+          p_start_time: savedRow.start_time,
+          p_category: savedRow.category,
+          p_distance_km:
+            savedRow.distance_km !== null ? Number(savedRow.distance_km) : null,
+          p_venue_name: savedRow.venue_name,
+          p_venue_address: savedRow.venue_address,
+          p_parking_info: savedRow.parking_info,
+          p_logistics_notes: savedRow.logistics_notes,
+          p_source: 'user_verified',
+          p_force_overwrite: false,
+        });
+      } catch {
+        // 若尚未套用 v4 SQL，不影響使用者個人賽事儲存
+      }
+    }
+  }
 
   // 為剛存好的賽事補上簽名圖片網址
   const mediaPaths = [

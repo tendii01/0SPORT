@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildCatalogDedupeKey,
+  extractCandidateRaceNameFromText,
+  normalizeRaceNameForKey,
+  normalizeRaceUrlForLookup,
+} from './catalog.ts';
+import {
   extractReadableTextFromHtml,
   parseRaceInfoFallback,
 } from './parser.ts';
@@ -163,4 +169,39 @@ test('HTML text extractor and fallback brochure parser extract ROC dates, distan
   assert.equal(draft.category, 'full_marathon');
   assert.equal(draft.venueName, '新竹市樹林頭公園');
   assert.ok(draft.parkingInfo?.includes('停車場'));
+});
+
+test('race catalog URL & name normalization deduplicates tracking params and builds stable keys', () => {
+  const urlA = normalizeRaceUrlForLookup(
+    'https://www.hsinchucitymarathon.com/info/?utm_source=line&fbclid=123&id=5#parking'
+  );
+  const urlB = normalizeRaceUrlForLookup(
+    'https://hsinchucitymarathon.com/info?id=5&openExternalBrowser=1'
+  );
+  assert.equal(urlA, 'hsinchucitymarathon.com/info?id=5');
+  assert.equal(urlA, urlB);
+
+  assert.equal(
+    normalizeRaceNameForKey('2026 新竹城市馬拉松（官方）'),
+    '2026新竹城市馬拉松官方'
+  );
+
+  assert.equal(
+    buildCatalogDedupeKey({ normalizedUrl: urlA, name: '2026 新竹城市馬拉松' }),
+    'url:hsinchucitymarathon.com/info?id=5'
+  );
+  assert.equal(
+    buildCatalogDedupeKey({
+      name: '2026 新竹城市馬拉松',
+      raceDate: '2026-11-15',
+    }),
+    'event:2026-11-15:2026新竹城市馬拉松'
+  );
+
+  assert.equal(
+    extractCandidateRaceNameFromText(
+      'https://example.com\n2026 台北馬拉松 | 官方網站\n比賽日期：2026/12/20'
+    ),
+    '2026 台北馬拉松'
+  );
 });

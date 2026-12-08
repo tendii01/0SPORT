@@ -1,14 +1,17 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Camera,
   CheckCircle2,
+  Database,
   ExternalLink,
   FileBadge2,
   Loader2,
   MapPin,
+  RefreshCw,
+  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -24,10 +27,12 @@ import {
   formatAverageRacePace,
   formatFinishTime,
   getDefaultDistanceForCategory,
+  getRaceCategoryShortLabel,
   parseFinishTimeToSeconds,
 } from '@/lib/races/races';
 import { getTaipeiTodayDateString } from '@/lib/social/friends';
 import type {
+  RaceCatalogEntry,
   RaceCategory,
   RaceEvent,
   RaceMediaItem,
@@ -126,6 +131,15 @@ export function RaceEditorModal({
   >(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
 
+  // Shared Race Catalog quick-search state
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [catalogEntries, setCatalogEntries] = useState<RaceCatalogEntry[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogReady, setCatalogReady] = useState(true);
+  const [appliedCatalogName, setAppliedCatalogName] = useState<string | null>(
+    null
+  );
+
   // AI Brochure Parser state
   const [showAiParser, setShowAiParser] = useState(
     mode === 'create_upcoming'
@@ -133,6 +147,7 @@ export function RaceEditorModal({
   const [aiUrlInput, setAiUrlInput] = useState(initialRace?.officialUrl ?? '');
   const [aiRawText, setAiRawText] = useState('');
   const [parsingAi, setParsingAi] = useState(false);
+  const [lastParseWasCached, setLastParseWasCached] = useState(false);
   const [aiMessage, setAiMessage] = useState<{
     type: 'ok' | 'warn' | 'err';
     text: string;
@@ -143,6 +158,74 @@ export function RaceEditorModal({
 
   const certInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const fetchCatalogEntries = useCallback(async (q: string) => {
+    setCatalogLoading(true);
+    try {
+      const url = q.trim()
+        ? `/api/races/catalog?q=${encodeURIComponent(q.trim())}`
+        : '/api/races/catalog';
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        entries?: RaceCatalogEntry[];
+        schemaReady?: boolean;
+      };
+      setCatalogReady(data.schemaReady !== false);
+      setCatalogEntries(Array.isArray(data.entries) ? data.entries : []);
+    } catch {
+      // ignore transient error
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  // 開啟新增視窗時先載入資料庫已收錄的賽事，並支援關鍵字即時篩選
+  useEffect(() => {
+    if (mode !== 'create_upcoming' && mode !== 'create_completed') return;
+    const timer = setTimeout(() => {
+      void fetchCatalogEntries(catalogQuery);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [catalogQuery, mode, fetchCatalogEntries]);
+
+  const applyDraftToForm = (d: RaceParseDraft, fallbackUrl?: string) => {
+    if (d.name) setName(d.name);
+    if (d.raceDate) setRaceDate(d.raceDate);
+    if (d.startTime) setStartTime(d.startTime);
+    if (d.category) setCategory(d.category);
+    if (d.distanceKm !== undefined && d.distanceKm !== null) {
+      setDistanceKm(String(d.distanceKm));
+    }
+    if (d.officialUrl) {
+      setOfficialUrl(d.officialUrl);
+      setAiUrlInput(d.officialUrl);
+    } else if (fallbackUrl) {
+      setOfficialUrl(fallbackUrl);
+    }
+    if (d.venueName) setVenueName(d.venueName);
+    if (d.venueAddress) setVenueAddress(d.venueAddress);
+    if (d.parkingInfo) setParkingInfo(d.parkingInfo);
+    if (d.logisticsNotes) setLogisticsNotes(d.logisticsNotes);
+  };
+
+  const handleApplyCatalogEntry = (entry: RaceCatalogEntry) => {
+    applyDraftToForm({
+      name: entry.name,
+      raceDate: entry.raceDate ?? undefined,
+      startTime: entry.startTime ?? undefined,
+      category: entry.category,
+      distanceKm: entry.distanceKm ?? null,
+      officialUrl: entry.officialUrl ?? undefined,
+      venueName: entry.venueName ?? undefined,
+      venueAddress: entry.venueAddress ?? undefined,
+      parkingInfo: entry.parkingInfo ?? undefined,
+      logisticsNotes: entry.logisticsNotes ?? undefined,
+    });
+    setAppliedCatalogName(entry.name);
+    setShowAiParser(false);
+    setAiMessage(null);
+  };
 
   const parsedFinishSec = useMemo(
     () => parseFinishTimeToSeconds(finishTimeInput),
@@ -161,10 +244,11 @@ export function RaceEditorModal({
     }
   };
 
-  const handleAiParse = async () => {
+  const handleAiParse = async (forceRefresh = false) => {
     if ((!aiUrlInput.trim() && !aiRawText.trim()) || parsingAi) return;
     setParsingAi(true);
     setAiMessage(null);
+    setLastParseWasCached(false);
     setErrorMsg(null);
 
     try {
@@ -174,6 +258,8 @@ export function RaceEditorModal({
         body: JSON.stringify({
           url: aiUrlInput.trim() || undefined,
           rawText: aiRawText.trim() || undefined,
+          raceNameHint: name.trim() || undefined,
+          forceRefresh,
         }),
       });
       const data = (await res.json()) as {
@@ -182,6 +268,8 @@ export function RaceEditorModal({
         warning?: string;
         error?: string;
         source?: string;
+        cached?: boolean;
+        savedToCatalog?: boolean;
       };
 
       if (!res.ok || !data.draft) {
@@ -192,27 +280,27 @@ export function RaceEditorModal({
         return;
       }
 
-      const d = data.draft;
-      if (d.name) setName(d.name);
-      if (d.raceDate) setRaceDate(d.raceDate);
-      if (d.startTime) setStartTime(d.startTime);
-      if (d.category) setCategory(d.category);
-      if (d.distanceKm !== undefined && d.distanceKm !== null) {
-        setDistanceKm(String(d.distanceKm));
-      }
-      if (d.officialUrl) setOfficialUrl(d.officialUrl);
-      else if (aiUrlInput.trim()) setOfficialUrl(aiUrlInput.trim());
-      if (d.venueName) setVenueName(d.venueName);
-      if (d.venueAddress) setVenueAddress(d.venueAddress);
-      if (d.parkingInfo) setParkingInfo(d.parkingInfo);
-      if (d.logisticsNotes) setLogisticsNotes(d.logisticsNotes);
+      applyDraftToForm(data.draft, aiUrlInput.trim() || undefined);
 
-      setAiMessage({
-        type: data.warning ? 'warn' : 'ok',
-        text: data.warning
-          ? `已盡力整理可用欄位（${data.warning}），請確認下方內容並補齊細節。`
-          : '已由 AI 整理為標準格式！請確認下方日期、起跑地點與停車資訊無誤後點選「儲存」。',
-      });
+      if (data.cached) {
+        setLastParseWasCached(true);
+        setAiMessage({
+          type: 'ok',
+          text: '⚡ 系統賽事資料庫已有這場賽事！已直接調用資料庫標準內容（免重抓官網、不重複消耗 AI）。',
+        });
+      } else if (data.warning) {
+        setAiMessage({
+          type: 'warn',
+          text: `已盡力整理可用欄位（${data.warning}），請確認下方內容並補齊細節。`,
+        });
+      } else {
+        setAiMessage({
+          type: 'ok',
+          text: data.savedToCatalog
+            ? '✨ 已由 AI 整理為標準格式並同步收錄至系統賽事資料庫！下次查詢直接調用免重抓官網。'
+            : '✨ 已由 AI 整理為標準格式！請確認下方日期、起跑地點與停車資訊無誤後點選「儲存」。',
+        });
+      }
     } catch {
       setAiMessage({
         type: 'err',
@@ -435,6 +523,77 @@ export function RaceEditorModal({
             </button>
           </div>
 
+          {/* Shared Race Catalog Quick-Pick Box (Avoid Duplicate Scraping!) */}
+          {(mode === 'create_upcoming' || mode === 'create_completed') &&
+            catalogReady && (
+              <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+                    <Database className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>先查系統賽事資料庫（已有紀錄免重抓官網）</span>
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={catalogQuery}
+                    onChange={(e) => setCatalogQuery(e.target.value)}
+                    placeholder="搜尋賽事名稱或地點（例如：新竹城市、台北馬）"
+                    className="w-full rounded-xl border border-emerald-200 bg-white pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                {catalogLoading ? (
+                  <p className="text-xs text-emerald-800 flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>查詢賽事資料庫中...</span>
+                  </p>
+                ) : catalogEntries.length > 0 ? (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                    {catalogEntries.map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => handleApplyCatalogEntry(entry)}
+                        className="w-full text-left rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200/80 px-3 py-2 flex items-center justify-between gap-2 transition"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">
+                            {entry.name}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {entry.raceDate || '未定日期'} •{' '}
+                            {getRaceCategoryShortLabel(entry.category)}
+                            {entry.venueName ? ` • ${entry.venueName}` : ''}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-bold shrink-0">
+                          一鍵套用
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-emerald-900/80">
+                    {catalogQuery.trim()
+                      ? '資料庫尚未收錄這場賽事，可直接用下方 AI 整理並自動寫入資料庫！'
+                      : '目前資料庫尚無紀錄，用下方 AI 整理第一場賽事後就會自動收錄供大家共用。'}
+                  </p>
+                )}
+
+                {appliedCatalogName && (
+                  <p className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      已從賽事資料庫直接套用「{appliedCatalogName}」，可直接確認儲存！
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+
           {/* AI Smart Brochure Parser Box */}
           {status === 'upcoming' && (
             <div className="rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 space-y-3">
@@ -445,7 +604,7 @@ export function RaceEditorModal({
               >
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-indigo-950">
                   <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>AI 智慧整理官網簡章（統一賽事格式）</span>
+                  <span>AI 智慧整理官網簡章（自動寫入資料庫）</span>
                 </span>
                 <span className="text-xs font-semibold text-indigo-700 shrink-0">
                   {showAiParser ? '收合' : '展開'}
@@ -455,7 +614,7 @@ export function RaceEditorModal({
               {showAiParser && (
                 <div className="space-y-2.5 pt-1">
                   <p className="text-xs text-indigo-900/90 leading-relaxed">
-                    不同主辦單位官網格式五花八門？貼上官網網址或複製簡章文字，AI 自動幫你抽出日期、起跑時間、會場地點與停車交通！
+                    貼上賽事網址或簡章文字：系統會<strong>先查共用資料庫</strong>（已有就直接帶出），沒有才由 AI 整理並自動收錄！
                   </p>
                   <input
                     type="url"
@@ -476,7 +635,7 @@ export function RaceEditorModal({
                     disabled={
                       parsingAi || (!aiUrlInput.trim() && !aiRawText.trim())
                     }
-                    onClick={handleAiParse}
+                    onClick={() => void handleAiParse(false)}
                     className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white py-2.5 text-xs font-bold transition"
                   >
                     {parsingAi ? (
@@ -486,14 +645,14 @@ export function RaceEditorModal({
                     )}
                     <span>
                       {parsingAi
-                        ? 'AI 正在閱讀簡章並整理中...'
-                        : '一鍵由 AI 整理成標準卡片'}
+                        ? '查詢資料庫與 AI 整理中...'
+                        : '查詢資料庫 ／ AI 整理成標準卡片'}
                     </span>
                   </button>
 
                   {aiMessage && (
                     <div
-                      className={`rounded-xl p-2.5 text-xs font-medium leading-relaxed ${
+                      className={`rounded-xl p-2.5 text-xs font-medium leading-relaxed space-y-2 ${
                         aiMessage.type === 'ok'
                           ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
                           : aiMessage.type === 'warn'
@@ -501,7 +660,18 @@ export function RaceEditorModal({
                           : 'bg-rose-50 border border-rose-200 text-rose-800'
                       }`}
                     >
-                      {aiMessage.text}
+                      <p>{aiMessage.text}</p>
+                      {lastParseWasCached && (
+                        <button
+                          type="button"
+                          disabled={parsingAi}
+                          onClick={() => void handleAiParse(true)}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 hover:text-indigo-900 underline"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>官網有最新異動？點此強制重新抓取更新</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

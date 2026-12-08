@@ -533,3 +533,20 @@ export interface RaceMilestoneStats {
   fullPbSeconds: number | null;
   halfPbSeconds: number | null;
 }
+
+export interface RaceCatalogEntry {
+  id: string;
+  officialUrl?: string | null;
+  name: string;
+  raceDate?: string | null;
+  startTime?: string | null;
+  category: RaceCategory;
+  distanceKm?: number | null;
+  venueName?: string | null;
+  venueAddress?: string | null;
+  parkingInfo?: string | null;
+  logisticsNotes?: string | null;
+  source: 'ai_parse' | 'user_verified';
+  usageCount: number;
+  updatedAt: string;
+}
