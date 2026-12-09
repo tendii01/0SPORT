@@ -12,9 +12,11 @@ import {
   ChevronRight,
   Edit3,
   Loader2,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Trophy,
   Watch,
 } from 'lucide-react';
@@ -34,6 +36,7 @@ import { FriendsHubPanel } from '@/components/social/FriendsHubPanel';
 import { FriendsSummaryCard } from '@/components/social/FriendsSummaryCard';
 import { RaceCenterPanel } from '@/components/races/RaceCenterPanel';
 import { RacesSummaryCard } from '@/components/races/RacesSummaryCard';
+import { SocialShareStudioModal } from '@/components/share/SocialShareStudioModal';
 import { getPersonaConfig } from '@/config/personas';
 import {
   deleteGuestWorkout,
@@ -58,6 +61,7 @@ import {
   serializeRunnerSchedulePreferences,
 } from '@/lib/schedule/preferences';
 import { DEFAULT_SOCIAL_PRIVACY } from '@/lib/social/friends';
+import type { ShareCardMode } from '@/lib/share/social-card';
 import type {
   DailyCheckin,
   FriendActivityItem,
@@ -105,6 +109,11 @@ export function DashboardClient({
   >('upcoming');
   const [racesLoading, setRacesLoading] = useState(!isGuest);
   const [races, setRaces] = useState<RaceEvent[]>([]);
+  const [shareStudioMode, setShareStudioMode] = useState<ShareCardMode | null>(
+    null
+  );
+  const [showPostWorkoutShareBanner, setShowPostWorkoutShareBanner] =
+    useState(false);
   const [openBioOnProfile, setOpenBioOnProfile] = useState(false);
   const [workoutEntryMode, setWorkoutEntryMode] = useState<
     'none' | 'import' | 'manual'
@@ -268,6 +277,7 @@ export function DashboardClient({
         )
       );
     }
+    setShowPostWorkoutShareBanner(true);
   };
 
   const handleWearableImported = (
@@ -276,6 +286,7 @@ export function DashboardClient({
   ) => {
     if (fullGuestList) {
       setWorkouts(fullGuestList);
+      setShowPostWorkoutShareBanner(true);
       return;
     }
     if (added.length > 0) {
@@ -284,6 +295,7 @@ export function DashboardClient({
           b.workoutDate.localeCompare(a.workoutDate)
         )
       );
+      setShowPostWorkoutShareBanner(true);
     }
   };
 
@@ -977,6 +989,68 @@ export function DashboardClient({
                 />
               )}
 
+              {/* 剛匯入或完成紀錄後的即時社群分享提示 */}
+              {showPostWorkoutShareBanner && (
+                <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-bold text-emerald-950">
+                        🎉 運動數據已紀錄！要分享鼓勵親友動起來嗎？
+                      </p>
+                      <p className="text-xs text-emerald-900/90">
+                        自動生成六維雷達統計圖卡＋寫好 Threads／臉書貼文，一鍵就能發出！
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPostWorkoutShareBanner(false);
+                        setShareStudioMode('latest_workout');
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-3 text-xs font-bold transition"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>單次完訓圖卡</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPostWorkoutShareBanner(false);
+                        setShareStudioMode('weekly_radar');
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white py-2.5 px-3 text-xs font-bold transition"
+                    >
+                      <Share2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>本週雷達圖卡</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 常駐一鍵生成雷達統計圖卡入口 */}
+              {workouts.length > 0 && !showPostWorkoutShareBanner && (
+                <button
+                  type="button"
+                  onClick={() => setShareStudioMode('weekly_radar')}
+                  className="w-full inline-flex items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-slate-900 to-emerald-900 hover:opacity-95 text-white px-4 py-3.5 text-left shadow-xs transition active:scale-[0.99]"
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <Sparkles className="w-5 h-5 text-emerald-300 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold truncate">
+                        生成雷達統計圖卡（分享 Threads / 臉書）
+                      </span>
+                      <span className="block text-xs text-emerald-200/90 truncate">
+                        自動繪圖＋撰寫鼓勵貼文，免切換免重打
+                      </span>
+                    </span>
+                  </span>
+                  <Share2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                </button>
+              )}
+
               <WorkoutHistoryList
                 personaId={profile.personaId}
                 workouts={workouts}
@@ -1019,13 +1093,23 @@ export function DashboardClient({
 
           {trendsSubTab === 'analytics' ? (
             <>
-              <div className="space-y-0.5">
-                <h2 className="text-lg font-bold tracking-tight text-slate-900">
-                  訓練負荷與傷痛趨勢
-                </h2>
-                <p className="text-xs text-slate-500">
-                  整合近 4 週累積負荷、近 7 天局部痠痛熱度與 RPE 變化曲線
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                    訓練負荷與傷痛趨勢
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    整合近 4 週累積負荷、近 7 天局部痠痛熱度與 RPE 變化曲線
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareStudioMode('weekly_radar')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 text-xs font-bold shrink-0 transition"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span>輸出雷達圖</span>
+                </button>
               </div>
               <TrendsPanel
                 profile={profile}
@@ -1291,6 +1375,17 @@ export function DashboardClient({
             <span>{openingProfileEdit ? '開啟設定中...' : '修改族群與個人設定'}</span>
           </button>
         </div>
+      )}
+      {shareStudioMode && (
+        <SocialShareStudioModal
+          profile={profile}
+          recentWorkouts={workouts}
+          recentCheckins={recentCheckins}
+          decision={liveDecision}
+          inviteCode={inviteCode}
+          initialMode={shareStudioMode}
+          onClose={() => setShareStudioMode(null)}
+        />
       )}
     </MobileShell>
   );

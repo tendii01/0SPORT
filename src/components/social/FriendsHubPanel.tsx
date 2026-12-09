@@ -2,11 +2,14 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  Award,
   CalendarPlus,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
+  ExternalLink,
+  FileBadge2,
   Flag,
   HandMetal,
   HeartHandshake,
@@ -22,12 +25,16 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { getPersonaConfig } from '@/config/personas';
 import { buildGoogleCalendarUrl } from '@/lib/races/calendar';
 import {
   buildGoogleMapsVenueUrl,
+  formatAverageRacePace,
+  formatFinishTime,
   getDaysUntilRace,
+  getRaceCategoryLabel,
   getRaceCategoryShortLabel,
 } from '@/lib/races/races';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
@@ -40,6 +47,7 @@ import {
 import type {
   FriendActivityItem,
   FriendCheerReceived,
+  FriendSharedCompletedRace,
   FriendUpcomingRace,
   SocialPrivacySettings,
   UserProfile,
@@ -89,8 +97,9 @@ const PRIVACY_ITEMS: Array<{
   },
   {
     key: 'shareRaceMedia',
-    title: '允許夥伴瀏覽我標記公開的完賽照片',
-    description: '預設關閉；未來上傳賽事紀錄照片時，僅會分享你手動勾選公開的項目。',
+    title: '允許夥伴點看我勾選公開的完賽紀錄與照片',
+    description:
+      '預設關閉；開啟後，夥伴可展開查看您在各場完賽紀錄中手動勾選「開放夥伴看此場」的成績、心得與照片。',
   },
 ];
 
@@ -136,8 +145,68 @@ export function FriendsHubPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [joiningRaceId, setJoiningRaceId] = useState<string | null>(null);
   const [joinedRaceIds, setJoinedRaceIds] = useState<string[]>([]);
+  const [expandedRacesByFriend, setExpandedRacesByFriend] = useState<
+    Record<string, boolean>
+  >({});
+  const [loadingRacesByFriend, setLoadingRacesByFriend] = useState<
+    Record<string, boolean>
+  >({});
+  const [sharedRacesByFriend, setSharedRacesByFriend] = useState<
+    Record<string, FriendSharedCompletedRace[]>
+  >({});
+  const [sharedRacesErrorByFriend, setSharedRacesErrorByFriend] = useState<
+    Record<string, string | null>
+  >({});
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    caption: string;
+  } | null>(null);
 
   const todayStr = useMemo(() => getTaipeiTodayDateString(), []);
+
+  const handleToggleFriendCompletedRaces = async (friendId: string) => {
+    const currentlyOpen = Boolean(expandedRacesByFriend[friendId]);
+    if (currentlyOpen) {
+      setExpandedRacesByFriend((prev) => ({ ...prev, [friendId]: false }));
+      return;
+    }
+
+    setExpandedRacesByFriend((prev) => ({ ...prev, [friendId]: true }));
+    if (sharedRacesByFriend[friendId]) return;
+
+    setLoadingRacesByFriend((prev) => ({ ...prev, [friendId]: true }));
+    setSharedRacesErrorByFriend((prev) => ({ ...prev, [friendId]: null }));
+    try {
+      const res = await fetch(
+        `/api/friends/races?friendId=${encodeURIComponent(friendId)}`,
+        { cache: 'no-store' }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        allowed?: boolean;
+        races?: FriendSharedCompletedRace[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setSharedRacesErrorByFriend((prev) => ({
+          ...prev,
+          [friendId]: data.error || '暫時無法讀取夥伴公開賽事',
+        }));
+        return;
+      }
+      setSharedRacesByFriend((prev) => ({
+        ...prev,
+        [friendId]: Array.isArray(data.races) ? data.races : [],
+      }));
+    } catch {
+      setSharedRacesErrorByFriend((prev) => ({
+        ...prev,
+        [friendId]: '網路連線異常，請稍後再試',
+      }));
+    } finally {
+      setLoadingRacesByFriend((prev) => ({ ...prev, [friendId]: false }));
+    }
+  };
 
   const handleJoinFriendRaceClick = async (race: FriendUpcomingRace) => {
     if (!onJoinFriendRace || joiningRaceId || joinedRaceIds.includes(race.id)) {
@@ -711,25 +780,222 @@ export function FriendsHubPanel({
                         </div>
                       )}
 
-                      {/* Shared Race Stats (when completed races exist) */}
-                      {friend.privacy.shareRaceStats &&
+                      {/* Shared Race Stats + Expandable Shared Completed Races & Photos */}
+                      {((friend.privacy.shareRaceStats &&
                         friend.raceStats &&
-                        friend.raceStats.totalCompleted > 0 && (
-                          <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        friend.raceStats.totalCompleted > 0) ||
+                        (friend.privacy.shareRaceMedia &&
+                          (friend.sharedCompletedCount ?? 0) > 0)) && (
+                        <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 space-y-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 font-bold text-indigo-900">
                               <Medal className="w-4 h-4 text-indigo-600 shrink-0" />
                               <span>完賽紀錄累積</span>
                             </span>
-                            <span className="font-bold text-indigo-800">
-                              共 {friend.raceStats.totalCompleted} 場
-                              {friend.raceStats.fullCount > 0
-                                ? `（全馬 ${friend.raceStats.fullCount}）`
-                                : friend.raceStats.halfCount > 0
-                                ? `（半馬 ${friend.raceStats.halfCount}）`
-                                : ''}
-                            </span>
+                            {friend.raceStats &&
+                              friend.raceStats.totalCompleted > 0 && (
+                                <span className="font-bold text-indigo-800">
+                                  共 {friend.raceStats.totalCompleted} 場
+                                  {friend.raceStats.fullCount > 0
+                                    ? `（全馬 ${friend.raceStats.fullCount}）`
+                                    : friend.raceStats.halfCount > 0
+                                    ? `（半馬 ${friend.raceStats.halfCount}）`
+                                    : ''}
+                                </span>
+                              )}
                           </div>
-                        )}
+
+                          {friend.privacy.shareRaceMedia &&
+                            (friend.sharedCompletedCount ?? 0) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleToggleFriendCompletedRaces(
+                                    friend.friendId
+                                  )
+                                }
+                                className="w-full inline-flex items-center justify-between gap-2 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-900 transition"
+                              >
+                                <span>
+                                  查看公開賽事與照片（
+                                  {friend.sharedCompletedCount} 場）
+                                </span>
+                                {expandedRacesByFriend[friend.friendId] ? (
+                                  <ChevronUp className="w-4 h-4 text-indigo-600 shrink-0" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4 text-indigo-600 shrink-0" />
+                                )}
+                              </button>
+                            )}
+
+                          {expandedRacesByFriend[friend.friendId] && (
+                            <div className="space-y-2.5 pt-1">
+                              {loadingRacesByFriend[friend.friendId] ? (
+                                <div className="flex items-center justify-center gap-1.5 py-3 text-indigo-700">
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  <span>讀取公開賽事與照片中...</span>
+                                </div>
+                              ) : sharedRacesErrorByFriend[friend.friendId] ? (
+                                <p className="text-rose-600 font-semibold">
+                                  {sharedRacesErrorByFriend[friend.friendId]}
+                                </p>
+                              ) : (sharedRacesByFriend[friend.friendId] ?? [])
+                                  .length === 0 ? (
+                                <p className="text-slate-600">
+                                  夥伴目前沒有勾選公開的完賽場次。
+                                </p>
+                              ) : (
+                                (sharedRacesByFriend[friend.friendId] ?? []).map(
+                                  (sr) => {
+                                    const srPace = formatAverageRacePace(
+                                      sr.finishTimeSeconds,
+                                      sr.distanceKm
+                                    );
+                                    const srVenueMap = buildGoogleMapsVenueUrl(
+                                      sr.venueName,
+                                      sr.venueAddress
+                                    );
+                                    const hasSrPhotos =
+                                      Boolean(sr.certificateUrl) ||
+                                      sr.photoUrls.length > 0;
+
+                                    return (
+                                      <div
+                                        key={sr.id}
+                                        className="rounded-xl bg-white border border-indigo-200/70 p-3 space-y-2"
+                                      >
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="min-w-0 space-y-0.5">
+                                            <p className="font-bold text-slate-900 leading-snug">
+                                              {sr.name}
+                                            </p>
+                                            <p className="text-xs text-slate-500">
+                                              {sr.raceDate} •{' '}
+                                              {getRaceCategoryLabel(sr.category)}
+                                            </p>
+                                          </div>
+                                          {sr.finishTimeSeconds && (
+                                            <div className="rounded-lg bg-slate-900 text-white px-2.5 py-1 text-right shrink-0">
+                                              <p className="font-mono font-bold text-xs text-amber-300">
+                                                {formatFinishTime(
+                                                  sr.finishTimeSeconds
+                                                )}
+                                              </p>
+                                              {srPace && (
+                                                <p className="text-[11px] text-slate-300">
+                                                  {srPace}
+                                                </p>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        {(sr.rankNote || srVenueMap) && (
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {sr.rankNote && (
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 font-semibold">
+                                                <Award className="w-3 h-3" />
+                                                <span>{sr.rankNote}</span>
+                                              </span>
+                                            )}
+                                            {srVenueMap && (
+                                              <a
+                                                href={srVenueMap}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-700 px-2 py-0.5 font-semibold"
+                                              >
+                                                <MapPin className="w-3 h-3 text-emerald-600" />
+                                                <span className="truncate max-w-[160px]">
+                                                  {sr.venueName ||
+                                                    sr.venueAddress}
+                                                </span>
+                                              </a>
+                                            )}
+                                          </div>
+                                        )}
+
+                                        {sr.reflectionNote && (
+                                          <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                                            {sr.reflectionNote}
+                                          </p>
+                                        )}
+
+                                        {hasSrPhotos && (
+                                          <div className="grid grid-cols-4 gap-1.5">
+                                            {sr.certificateUrl && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setLightboxImage({
+                                                    url: sr.certificateUrl!,
+                                                    caption: `${friend.fullName} • ${sr.name}（成績證明）`,
+                                                  })
+                                                }
+                                                className="relative aspect-square rounded-lg overflow-hidden border-2 border-amber-300 bg-amber-50"
+                                              >
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img
+                                                  src={sr.certificateUrl}
+                                                  alt="成績證明"
+                                                  className="w-full h-full object-cover"
+                                                />
+                                                <span className="absolute bottom-0 inset-x-0 bg-amber-600/90 text-white text-[10px] font-bold py-0.5 flex items-center justify-center gap-0.5">
+                                                  <FileBadge2 className="w-2.5 h-2.5" />
+                                                  證明
+                                                </span>
+                                              </button>
+                                            )}
+                                            {sr.photoUrls.map((p, idx) => (
+                                              <button
+                                                key={p.path}
+                                                type="button"
+                                                onClick={() =>
+                                                  setLightboxImage({
+                                                    url: p.signedUrl,
+                                                    caption: `${friend.fullName} • ${sr.name}（照片 ${idx + 1}）`,
+                                                  })
+                                                }
+                                                className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-100"
+                                              >
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img
+                                                  src={p.signedUrl}
+                                                  alt={`照片 ${idx + 1}`}
+                                                  className="w-full h-full object-cover"
+                                                />
+                                              </button>
+                                            ))}
+                                          </div>
+                                        )}
+
+                                        {sr.externalAlbums.length > 0 && (
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {sr.externalAlbums.map(
+                                              (alb, idx) => (
+                                                <a
+                                                  key={`${alb.url}-${idx}`}
+                                                  href={alb.url}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 text-xs font-bold text-indigo-800"
+                                                >
+                                                  <ExternalLink className="w-3 h-3" />
+                                                  <span>{alb.label}</span>
+                                                </a>
+                                              )
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  }
+                                )
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Shared Upcoming Races (with 1-tap Google Calendar, Maps, and Join!) */}
                       {friend.upcomingRaces && friend.upcomingRaces.length > 0 && (
@@ -895,6 +1161,35 @@ export function FriendsHubPanel({
             )}
           </div>
         </>
+      )}
+
+      {/* Full-Screen Photo Lightbox for Shared Friend Race Photos */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-4 right-4 rounded-full bg-white/15 hover:bg-white/25 text-white p-2.5"
+            aria-label="關閉預覽"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.caption}
+            className="max-w-full max-h-[82dvh] rounded-2xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <p className="mt-3 text-sm font-semibold text-white text-center">
+            {lightboxImage.caption}
+          </p>
+        </div>
       )}
     </section>
   );

@@ -163,6 +163,16 @@ export function RaceCenterPanel({
           parkingInfo: race.parkingInfo,
           logisticsNotes: race.logisticsNotes,
           syncToAiPlan: race.syncToAiPlan,
+          finishTimeSeconds: race.finishTimeSeconds ?? null,
+          bibNumber: race.bibNumber ?? null,
+          rankNote: race.rankNote ?? null,
+          reflectionNote: race.reflectionNote ?? null,
+          certificatePath: race.certificatePath ?? null,
+          photoPaths: race.photoPaths ?? [],
+          externalAlbums:
+            race.externalAlbums && race.externalAlbums.length > 0
+              ? race.externalAlbums
+              : parseExternalAlbums(race.externalAlbumUrl),
           shareWithFriends: nextValue,
         }),
       });
@@ -1083,46 +1093,70 @@ export function RaceCenterPanel({
                       </div>
                     )}
 
-                    {/* Footer: Edit & 2-Step Delete */}
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                    {/* Footer: Share to Partners Toggle + Edit + 2-Step Delete */}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => setEditorState({ mode: 'edit', race })}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                        disabled={togglingPartnerShareId === race.id}
+                        onClick={() => void handleToggleShareWithPartners(race)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                          race.shareWithFriends
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>編輯／補傳照片</span>
+                        {togglingPartnerShareId === race.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Users className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {race.shareWithFriends
+                            ? '已開放夥伴查看 ✓'
+                            : '開放夥伴看此場'}
+                        </span>
                       </button>
 
-                      {isConfirmingDel ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={() => handleConfirmDelete(race.id)}
-                            className="rounded-lg bg-rose-600 text-white px-2.5 py-1.5 text-xs font-bold"
-                          >
-                            {isDeleting ? '刪除中' : '確認刪除'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-600"
-                          >
-                            取消
-                          </button>
-                        </div>
-                      ) : (
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(race.id)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
-                          aria-label="刪除完賽紀錄"
+                          onClick={() => setEditorState({ mode: 'edit', race })}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>編輯／補傳照片</span>
                         </button>
-                      )}
+
+                        {isConfirmingDel ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => handleConfirmDelete(race.id)}
+                              className="rounded-lg bg-rose-600 text-white px-2.5 py-1.5 text-xs font-bold"
+                            >
+                              {isDeleting ? '刪除中' : '確認刪除'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-600"
+                            >
+                              取消
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(race.id)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
+                            aria-label="刪除完賽紀錄"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 );
