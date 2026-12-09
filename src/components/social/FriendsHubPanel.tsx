@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { getPersonaConfig } from '@/config/personas';
+import { PushNotificationCard } from '@/components/social/PushNotificationCard';
 import { buildGoogleCalendarUrl } from '@/lib/races/calendar';
 import {
   buildGoogleMapsVenueUrl,
@@ -629,6 +630,9 @@ export function FriendsHubPanel({
               </div>
             )}
           </div>
+
+          {/* Optional Phone Push Notification Switch (User Can Opt-Out Anytime) */}
+          <PushNotificationCard />
 
           {/* Friends Activity Feed */}
           <div className="space-y-2.5">

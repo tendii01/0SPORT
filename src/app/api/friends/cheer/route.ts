@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import {
+  getVapidConfig,
+  sendWebPushNotification,
+  type WebPushSubscriptionRecord,
+} from '@/lib/push/web-push';
+import {
   checkRateLimit,
   checkSameOrigin,
   parseJsonWithLimit,
@@ -107,5 +112,54 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({ ok: true, cheered: true });
+  // 若對方有開啟手機推播（未設為「不提醒」），於背景安全發送 Web Push 通知
+  let pushSent = false;
+  if (getVapidConfig()) {
+    try {
+      const [{ data: senderRow }, { data: targetsRaw }] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', user.id)
+          .maybeSingle(),
+        supabase.rpc('get_friend_push_targets', { p_receiver_id: friendId }),
+      ]);
+
+      const targets = Array.isArray(targetsRaw)
+        ? (targetsRaw as WebPushSubscriptionRecord[])
+        : [];
+
+      if (targets.length > 0) {
+        const senderName =
+          (typeof senderRow?.full_name === 'string' &&
+            senderRow.full_name.trim()) ||
+          '你的運動夥伴';
+
+        const results = await Promise.allSettled(
+          targets.map(async (target) => {
+            const sendRes = await sendWebPushNotification(target, {
+              title: '👏 收到夥伴加油打氣！',
+              body: `${senderName} 今天幫你加油按讚，一起無痛動起來！`,
+              url: '/dashboard?tab=profile',
+              tag: `runsense-cheer-${today}`,
+            });
+            if (sendRes.expired && target.id) {
+              await supabase.rpc('prune_expired_push_subscription', {
+                p_subscription_id: target.id,
+              });
+            }
+            return sendRes.ok;
+          })
+        );
+
+        pushSent = results.some(
+          (r) => r.status === 'fulfilled' && r.value === true
+        );
+      }
+    } catch {
+      // 推播為加值通知，失敗不影響加油擊掌主功能
+    }
+  }
+
+  return NextResponse.json({ ok: true, cheered: true, pushSent });
 }
