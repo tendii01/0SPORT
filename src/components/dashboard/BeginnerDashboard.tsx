@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
@@ -178,22 +179,20 @@ export function BeginnerDashboard({
         </button>
       </div>
 
-      {/* Weekly Completion Card (Real Logged Workouts) */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarCheck2 className="w-4 h-4 text-emerald-600" />
-            <span className="text-sm font-bold text-slate-900">
-              {persona.ui.primaryMetricLabel}
-            </span>
-          </div>
-          <span className="text-xs font-semibold text-emerald-700">
-            已完成 {decision.weeklySessionCount} / {weeklyTargetDays} 天
+      {/* Weekly Completion Card (Collapsible) */}
+      <CollapsibleSection
+        title={persona.ui.primaryMetricLabel}
+        subtitle="專心累積每一次無痛完賽的成就感"
+        icon={<CalendarCheck2 className="w-4 h-4 text-emerald-600" />}
+        badge={
+          <span className="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-bold">
+            {decision.weeklySessionCount} / {weeklyTargetDays} 天
           </span>
-        </div>
-
+        }
+        defaultOpen={false}
+      >
         <div
-          className="grid gap-2"
+          className="grid gap-2 pt-2"
           style={{
             gridTemplateColumns: `repeat(${Math.min(weeklyTargetDays, 4)}, minmax(0, 1fr))`,
           }}
@@ -221,17 +220,18 @@ export function BeginnerDashboard({
         <p className="text-xs text-slate-500">
           已為你隱藏配速、心率區間等複雜數字，專心累積每一次無痛完賽的成就感。
         </p>
-      </div>
+      </CollapsibleSection>
 
-      {/* Body Check-in Status Card */}
-      <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-500" />
-            <span className="text-sm font-bold text-slate-900">
-              {todayCheckin ? '今日體感已完成回報' : '今日身體感覺如何？'}
-            </span>
-          </div>
+      {/* Body Check-in Status Card (Collapsible) */}
+      <CollapsibleSection
+        title={todayCheckin ? '今日體感已完成回報' : '今日身體感覺如何？'}
+        subtitle={
+          todayCheckin
+            ? `最高痠痛 ${decision.maxPainScore}/5 • 睡眠 ${todayCheckin.sleepQuality}/5 • 壓力 ${todayCheckin.lifeStress}/5`
+            : '開跑前花 10 秒回報，系統即時把關'
+        }
+        icon={<Sparkles className="w-4 h-4 text-amber-500" />}
+        badge={
           <span
             className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
               todayCheckin
@@ -239,63 +239,66 @@ export function BeginnerDashboard({
                 : 'bg-amber-100 text-amber-800'
             }`}
           >
-            {todayCheckin ? '已同步紅線' : '10 秒回報'}
+            {todayCheckin ? '已同步' : '10 秒回報'}
           </span>
+        }
+        defaultOpen={false}
+      >
+        <div className="space-y-3 pt-2">
+          {todayCheckin ? (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2">
+                <p className="text-xs text-slate-500">最高痠痛</p>
+                <p
+                  className={`text-sm font-bold mt-0.5 ${
+                    decision.maxPainScore >= 4 ? 'text-rose-600' : 'text-slate-900'
+                  }`}
+                >
+                  {decision.maxPainScore} / 5
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2">
+                <p className="text-xs text-slate-500">睡眠品質</p>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">
+                  {todayCheckin.sleepQuality} / 5
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2">
+                <p className="text-xs text-slate-500">生活壓力</p>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">
+                  {todayCheckin.lifeStress} / 5
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-600 leading-relaxed">
+              開跑前花 10 秒標記哪裡緊繃或昨晚睡得如何，系統會即時幫你決定今天要照常動還是多休息。
+            </p>
+          )}
+
+          {pastDiscomfort.length > 0 && !pastDiscomfort.includes('none') && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-slate-500">關注部位：</span>
+              {pastDiscomfort.map((part) => (
+                <span
+                  key={part}
+                  className="rounded-full bg-slate-50 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
+                >
+                  {getBodyPartLabel(part)}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onGoToCheckin}
+            className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] transition py-2.5 text-xs font-semibold text-white"
+          >
+            {todayCheckin ? '更新今日體感狀態' : '立即進行 10 秒體感回報'}
+          </button>
         </div>
-
-        {todayCheckin ? (
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-xs text-slate-500">最高痠痛</p>
-              <p
-                className={`text-sm font-bold mt-0.5 ${
-                  decision.maxPainScore >= 4 ? 'text-rose-600' : 'text-slate-900'
-                }`}
-              >
-                {decision.maxPainScore} / 5
-              </p>
-            </div>
-            <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-xs text-slate-500">睡眠品質</p>
-              <p className="text-sm font-bold text-slate-900 mt-0.5">
-                {todayCheckin.sleepQuality} / 5
-              </p>
-            </div>
-            <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-xs text-slate-500">生活壓力</p>
-              <p className="text-sm font-bold text-slate-900 mt-0.5">
-                {todayCheckin.lifeStress} / 5
-              </p>
-            </div>
-          </div>
-        ) : (
-          <p className="text-xs text-slate-600 leading-relaxed">
-            開跑前花 10 秒標記哪裡緊繃或昨晚睡得如何，系統會即時幫你決定今天要照常動還是多休息。
-          </p>
-        )}
-
-        {pastDiscomfort.length > 0 && !pastDiscomfort.includes('none') && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-slate-500">關注部位：</span>
-            {pastDiscomfort.map((part) => (
-              <span
-                key={part}
-                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
-              >
-                {getBodyPartLabel(part)}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onGoToCheckin}
-          className="w-full rounded-xl bg-white hover:bg-slate-100 border border-slate-200 active:scale-[0.99] transition py-2.5 text-xs font-semibold text-slate-800"
-        >
-          {todayCheckin ? '更新今日體感狀態' : '立即進行 10 秒體感回報'}
-        </button>
-      </div>
+      </CollapsibleSection>
 
       {/* Phase 3 AI Coach Review & 7-Day Dynamic Plan */}
       <AiCoachSection

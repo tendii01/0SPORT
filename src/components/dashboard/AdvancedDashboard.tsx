@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
 import { formatPace, getIntensityLabel } from '@/lib/rules-engine/red-lines';
@@ -251,33 +252,35 @@ export function AdvancedDashboard({
         </div>
       </div>
 
-      {/* Weekly Mileage Safety Band (10% Rule - Live) */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <TrendingUp
-              className={`w-4 h-4 ${
-                volumeOverCap
-                  ? 'text-rose-600'
-                  : volumeNearCap
-                  ? 'text-amber-500'
-                  : 'text-indigo-600'
-              }`}
-            />
-            <span className="text-sm font-bold text-slate-900">
-              {persona.ui.primaryMetricLabel}（≤ 10% 紅線）
-            </span>
-          </div>
+      {/* Weekly Mileage Safety Band (10% Rule - Collapsible) */}
+      <CollapsibleSection
+        title={`${persona.ui.primaryMetricLabel}（≤ 10% 紅線）`}
+        subtitle={`本週已累積 ${currentWeekKm} km • 基準 ${baselineKm} km`}
+        icon={
+          <TrendingUp
+            className={`w-4 h-4 ${
+              volumeOverCap
+                ? 'text-rose-600'
+                : volumeNearCap
+                ? 'text-amber-500'
+                : 'text-indigo-600'
+            }`}
+          />
+        }
+        badge={
           <span
-            className={`text-xs font-semibold ${
-              volumeOverCap ? 'text-rose-600' : 'text-indigo-700'
+            className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+              volumeOverCap
+                ? 'bg-rose-100 text-rose-700'
+                : 'bg-indigo-50 text-indigo-700'
             }`}
           >
-            上限 {maxSafeWeeklyKm} km
+            {currentWeekKm}/{maxSafeWeeklyKm} km
           </span>
-        </div>
-
-        <div className="space-y-1.5">
+        }
+        defaultOpen={false}
+      >
+        <div className="space-y-1.5 pt-2">
           <div className="flex justify-between text-xs">
             <span className="text-slate-500">
               本週已累積{' '}
@@ -316,86 +319,89 @@ export function AdvancedDashboard({
             </span>
           </div>
         </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* Strava Reserved Metrics Card (Shows latest logged values!) */}
-      <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-orange-500" />
-            <span className="text-sm font-bold text-slate-900">
-              穿戴裝置數據欄位
-            </span>
+      {/* Wearable Metrics Card (Collapsible) */}
+      <CollapsibleSection
+        title="穿戴裝置數據欄位"
+        subtitle={`配速 ${formatPace(latestWorkout?.avgPaceSecPerKm)} • 心率 ${
+          latestWorkout?.avgHeartRate ? `${latestWorkout.avgHeartRate} bpm` : '--'
+        }`}
+        icon={<Activity className="w-4 h-4 text-orange-500" />}
+        defaultOpen={false}
+      >
+        <div className="space-y-3 pt-2">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onOpenStravaNotice}
+              className="inline-flex items-center gap-1 rounded-full bg-orange-50 hover:bg-orange-100 border border-orange-200 px-3 py-1 text-xs font-semibold text-orange-700 transition"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>匯入 Garmin / COROS 活動檔</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onOpenStravaNotice}
-            className="inline-flex items-center gap-1 rounded-full bg-orange-50 hover:bg-orange-100 border border-orange-200 px-2.5 py-1 text-xs font-semibold text-orange-700 transition"
-          >
-            <Link2 className="w-3 h-3" />
-            <span>匯入活動檔</span>
-          </button>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            {
-              label: '最近配速',
-              value: formatPace(latestWorkout?.avgPaceSecPerKm),
-              icon: Gauge,
-            },
-            {
-              label: '最近心率',
-              value: latestWorkout?.avgHeartRate
-                ? `${latestWorkout.avgHeartRate} bpm`
-                : '-- bpm',
-              icon: HeartPulse,
-            },
-            {
-              label: '清晨 HRV',
-              value: todayCheckin?.watchHrvMs
-                ? `${todayCheckin.watchHrvMs} ms`
-                : '-- ms',
-              icon: Activity,
-            },
-            {
-              label: '本週跑量',
-              value: `${currentWeekKm} km`,
-              icon: TrendingUp,
-            },
-          ].map((metric) => {
-            const Icon = metric.icon;
-            return (
-              <div
-                key={metric.label}
-                className="rounded-xl bg-white border border-slate-200/80 p-3"
-              >
-                <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <Icon className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{metric.label}</span>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              {
+                label: '最近配速',
+                value: formatPace(latestWorkout?.avgPaceSecPerKm),
+                icon: Gauge,
+              },
+              {
+                label: '最近心率',
+                value: latestWorkout?.avgHeartRate
+                  ? `${latestWorkout.avgHeartRate} bpm`
+                  : '-- bpm',
+                icon: HeartPulse,
+              },
+              {
+                label: '清晨 HRV',
+                value: todayCheckin?.watchHrvMs
+                  ? `${todayCheckin.watchHrvMs} ms`
+                  : '-- ms',
+                icon: Activity,
+              },
+              {
+                label: '本週跑量',
+                value: `${currentWeekKm} km`,
+                icon: TrendingUp,
+              },
+            ].map((metric) => {
+              const Icon = metric.icon;
+              return (
+                <div
+                  key={metric.label}
+                  className="rounded-xl bg-slate-50 border border-slate-200/80 p-3"
+                >
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <Icon className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{metric.label}</span>
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 mt-1">
+                    {metric.value}
+                  </p>
                 </div>
-                <p className="text-sm font-bold text-slate-900 mt-1">
-                  {metric.value}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        {watchAreas.length > 0 && !watchAreas.includes('none') && (
-          <div className="pt-1 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-slate-500">重點盯防部位：</span>
-            {watchAreas.map((part) => (
-              <span
-                key={part}
-                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
-              >
-                {getBodyPartLabel(part)}
-              </span>
-            ))}
+              );
+            })}
           </div>
-        )}
-      </div>
+
+          {watchAreas.length > 0 && !watchAreas.includes('none') && (
+            <div className="pt-1 flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-slate-500">重點盯防部位：</span>
+              {watchAreas.map((part) => (
+                <span
+                  key={part}
+                  className="rounded-full bg-slate-50 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
+                >
+                  {getBodyPartLabel(part)}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </CollapsibleSection>
 
       {/* Phase 3 AI Coach Review & 7-Day Dynamic Plan */}
       <AiCoachSection

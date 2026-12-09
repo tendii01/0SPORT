@@ -18,6 +18,7 @@ import {
   Smartphone,
   Sparkles,
   Trophy,
+  Users,
   Watch,
 } from 'lucide-react';
 import { MobileShell, type NavTabId } from '@/components/layout/MobileShell';
@@ -37,6 +38,7 @@ import { FriendsSummaryCard } from '@/components/social/FriendsSummaryCard';
 import { RaceCenterPanel } from '@/components/races/RaceCenterPanel';
 import { RacesSummaryCard } from '@/components/races/RacesSummaryCard';
 import { SocialShareStudioModal } from '@/components/share/SocialShareStudioModal';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { getPersonaConfig } from '@/config/personas';
 import {
   deleteGuestWorkout,
@@ -115,6 +117,7 @@ export function DashboardClient({
   const [showPostWorkoutShareBanner, setShowPostWorkoutShareBanner] =
     useState(false);
   const [openBioOnProfile, setOpenBioOnProfile] = useState(false);
+  const [openFriendsOnProfile, setOpenFriendsOnProfile] = useState(false);
   const [workoutEntryMode, setWorkoutEntryMode] = useState<
     'none' | 'import' | 'manual'
   >('none');
@@ -214,6 +217,7 @@ export function DashboardClient({
     }
     if (joinedParam === '1') {
       setJustJoinedFriend(true);
+      setOpenFriendsOnProfile(true);
       setActiveTab('profile');
     }
     if (tabParam || joinedParam) {
@@ -413,6 +417,7 @@ export function DashboardClient({
   };
 
   const handleOpenFriendsHub = () => {
+    setOpenFriendsOnProfile(true);
     setActiveTab('profile');
     if (typeof window !== 'undefined') {
       setTimeout(() => {
@@ -980,13 +985,22 @@ export function DashboardClient({
                   </div>
                 </div>
               ) : (
-                <WorkoutLogForm
-                  key={profile.personaId}
-                  profile={profile}
-                  isGuest={isGuest}
-                  recentWorkouts={workouts}
-                  onWorkoutAdded={handleWorkoutAdded}
-                />
+                <CollapsibleSection
+                  title="新增今日運動紀錄"
+                  subtitle="點擊展開填寫運動時間、輕鬆度與步數"
+                  icon={<Edit3 className="w-4 h-4 text-emerald-600" />}
+                  defaultOpen={false}
+                >
+                  <div className="pt-2">
+                    <WorkoutLogForm
+                      key={profile.personaId}
+                      profile={profile}
+                      isGuest={isGuest}
+                      recentWorkouts={workouts}
+                      onWorkoutAdded={handleWorkoutAdded}
+                    />
+                  </div>
+                </CollapsibleSection>
               )}
 
               {/* 剛匯入或完成紀錄後的即時社群分享提示 */}
@@ -1146,24 +1160,47 @@ export function DashboardClient({
             </div>
           </div>
 
-          {/* 運動夥伴近況牆 ＋ 邀請連結 ＋ 項目級隱私開關（全 6 大族群共用） */}
-          <FriendsHubPanel
-            profile={profile}
-            isGuest={isGuest}
-            loading={friendsLoading}
-            schemaReady={friendsSchemaReady}
-            inviteCode={inviteCode}
-            privacy={socialPrivacy}
-            friends={friends}
-            receivedCheersToday={receivedCheersToday}
-            justJoined={justJoinedFriend}
-            onRefresh={loadFriendsFeed}
-            onUpdatePrivacy={handleUpdateSocialPrivacy}
-            onAcceptInviteCode={handleAcceptInviteCode}
-            onToggleCheer={handleToggleCheer}
-            onRemoveFriend={handleRemoveFriend}
-            onJoinFriendRace={handleJoinFriendRace}
-          />
+          {/* 運動夥伴近況牆 ＋ 邀請連結 ＋ 隱私與推播設定（可收合） */}
+          <CollapsibleSection
+            id="friends-hub"
+            title="運動夥伴近況牆與推播設定"
+            subtitle={
+              receivedCheersToday.length > 0
+                ? `👏 今天收到 ${receivedCheersToday.length} 位夥伴加油！點擊查看`
+                : friends.length > 0
+                ? `${friends.length} 位夥伴 • 查看近況、邀請連結、隱私與推播`
+                : '邀請親友加入、調整隱私開關與推播通知'
+            }
+            icon={<Users className="w-4 h-4 text-emerald-600" />}
+            badge={
+              friends.length > 0 ? (
+                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                  {friends.length} 位夥伴
+                </span>
+              ) : undefined
+            }
+            open={openFriendsOnProfile}
+            onOpenChange={setOpenFriendsOnProfile}
+            bodyClassName="px-2 pb-2 pt-2"
+          >
+            <FriendsHubPanel
+              profile={profile}
+              isGuest={isGuest}
+              loading={friendsLoading}
+              schemaReady={friendsSchemaReady}
+              inviteCode={inviteCode}
+              privacy={socialPrivacy}
+              friends={friends}
+              receivedCheersToday={receivedCheersToday}
+              justJoined={justJoinedFriend}
+              onRefresh={loadFriendsFeed}
+              onUpdatePrivacy={handleUpdateSocialPrivacy}
+              onAcceptInviteCode={handleAcceptInviteCode}
+              onToggleCheer={handleToggleCheer}
+              onRemoveFriend={handleRemoveFriend}
+              onJoinFriendRace={handleJoinFriendRace}
+            />
+          </CollapsibleSection>
 
           {/* 選填：個人身體與作息檔案（全族群共用，讓 AI 復盤與飲食更精準） */}
           <PersonalBioCard
@@ -1172,26 +1209,24 @@ export function DashboardClient({
             onSaveBio={handleSavePersonalBio}
           />
 
-          {/* PWA Add to Home Screen Tip */}
-          <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
-              <Smartphone className="w-4 h-4 text-emerald-600" />
-              <span>支援 PWA 安裝至手機主畫面</span>
-            </div>
-            <p className="text-xs leading-relaxed text-emerald-900/90">
-              iPhone Safari 點選底部「分享」→「加入主畫面」；Android Chrome 點選右上選單「安裝應用程式」，即可像原生 App 一樣全螢幕開啟每日 10 秒回報。
+          {/* PWA Add to Home Screen Tip (Collapsible) */}
+          <CollapsibleSection
+            title="支援 PWA 安裝至手機主畫面"
+            subtitle="像原生 App 一樣全螢幕開啟與接收推播"
+            icon={<Smartphone className="w-4 h-4 text-emerald-600" />}
+            defaultOpen={false}
+          >
+            <p className="text-xs leading-relaxed text-slate-700 pt-2">
+              iPhone Safari 點選底部「分享」→「加入主畫面」；Android Chrome 點選右上選單「安裝應用程式」，即可像原生 App 一樣全螢幕開啟每日 10 秒回報並支援鎖定畫面推播。
             </p>
-          </div>
+          </CollapsibleSection>
 
-          {/* 中文白話「我的安全保護規則摘要」 */}
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-                <p className="text-base font-bold text-slate-900">
-                  我的安全保護規則摘要
-                </p>
-              </div>
+          {/* 中文白話「我的安全保護規則摘要」(Collapsible) */}
+          <CollapsibleSection
+            title="我的安全保護規則摘要"
+            subtitle="查看系統為您把關的防受傷安全紅線"
+            icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
+            badge={
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-bold shrink-0 ${
                   liveDecision.statusLevel === 'red'
@@ -1207,9 +1242,10 @@ export function DashboardClient({
                   ? '降階保護中'
                   : '安全綠燈'}
               </span>
-            </div>
-
-            <ul className="space-y-2.5 text-sm text-slate-700 leading-relaxed">
+            }
+            defaultOpen={false}
+          >
+            <ul className="space-y-2.5 text-sm text-slate-700 leading-relaxed pt-2">
               {profile.personaId === 'advanced_runner' ? (
                 <>
                   <li className="flex items-start gap-2">
@@ -1356,7 +1392,7 @@ export function DashboardClient({
                 </>
               )}
             </ul>
-          </div>
+          </CollapsibleSection>
 
           <button
             type="button"

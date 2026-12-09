@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { BarChart3, Flame, ShieldAlert, TrendingUp } from 'lucide-react';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import {
   getBodyPartOptionsForPersona,
   getPersonaConfig,
@@ -153,42 +154,51 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
     return 'bg-rose-500 text-white font-bold';
   };
 
-  return (
-    <section className="space-y-4">
-      {/* Chart 1: 4-Week Volume / Completion Trend */}
-      <div className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <TrendingUp
-              className={`w-4 h-4 ${
-                isAdvanced
-                  ? 'text-indigo-600'
-                  : isYoga
-                  ? 'text-rose-500'
-                  : 'text-emerald-600'
-              }`}
-            />
-            <h3 className="text-sm font-bold text-slate-900">
-              {isAdvanced
-                ? '近 4 週跑量安全帶趨勢（+10% 紅線）'
-                : isYoga
-                ? '近 4 週瑜珈練習頻率與時長'
-                : isWalking
-                ? '近 4 週健走次數與步數趨勢'
-                : isSlowJog
-                ? '近 4 週超慢跑完成次數趨勢'
-                : isStarter
-                ? '近 4 週新手養成完成次數'
-                : '近 4 週每週完成次數趨勢'}
-            </h3>
-          </div>
-          {isAdvanced && (
-            <span className="text-xs font-semibold text-rose-600">
-              上限 {maxSafeWeeklyKm} km
-            </span>
-          )}
-        </div>
+  const currentWeekStat = weeklySeries[weeklySeries.length - 1];
+  const avgRecentRpe =
+    recentRpeList.length > 0
+      ? (
+          recentRpeList.reduce((sum, w) => sum + w.rpe, 0) / recentRpeList.length
+        ).toFixed(1)
+      : null;
 
+  return (
+    <section className="space-y-3">
+      {/* Chart 1: 4-Week Volume / Completion Trend (Primary chart open by default) */}
+      <CollapsibleSection
+        title={
+          isAdvanced
+            ? '近 4 週跑量安全帶趨勢（+10% 紅線）'
+            : isYoga
+            ? '近 4 週瑜珈練習頻率與時長'
+            : isWalking
+            ? '近 4 週健走次數與步數趨勢'
+            : isSlowJog
+            ? '近 4 週超慢跑完成次數趨勢'
+            : isStarter
+            ? '近 4 週新手養成完成次數'
+            : '近 4 週每週完成次數趨勢'
+        }
+        subtitle={
+          isAdvanced
+            ? `本週 ${currentWeekStat?.distanceKm ?? 0} km • 上限 ${maxSafeWeeklyKm} km`
+            : `本週完成 ${currentWeekStat?.sessions ?? 0} 次 • ${
+                currentWeekStat?.durationMinutes ?? 0
+              } 分鐘`
+        }
+        icon={
+          <TrendingUp
+            className={`w-4 h-4 ${
+              isAdvanced
+                ? 'text-indigo-600'
+                : isYoga
+                ? 'text-rose-500'
+                : 'text-emerald-600'
+            }`}
+          />
+        }
+        defaultOpen
+      >
         <div className="relative h-36 pt-4 pb-1 flex items-end justify-between gap-3">
           {/* +10% Red Line dashed reference for Advanced Runner */}
           {isAdvanced && (
@@ -280,21 +290,16 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
               )}
           </div>
         )}
-      </div>
+      </CollapsibleSection>
 
-      {/* Chart 2: 7-Day Local Soreness Heatmap */}
-      <div className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <ShieldAlert className="w-4 h-4 text-rose-500" />
-            <h3 className="text-sm font-bold text-slate-900">
-              近 7 天局部痠痛熱度追蹤
-            </h3>
-          </div>
-          <span className="text-xs text-slate-400">紅格 = ≥ 4 分紅線</span>
-        </div>
-
-        <div className="space-y-1.5">
+      {/* Chart 2: 7-Day Local Soreness Heatmap (Collapsible) */}
+      <CollapsibleSection
+        title="近 7 天局部痠痛熱度追蹤"
+        subtitle="紅格代表達 ≥ 4 分安全紅線，點擊展開各部位 7 日紀錄"
+        icon={<ShieldAlert className="w-4 h-4 text-rose-500" />}
+        defaultOpen={false}
+      >
+        <div className="space-y-1.5 pt-2">
           {/* Date header row */}
           <div className="grid grid-cols-[96px_repeat(7,1fr)] gap-1 items-center text-center">
             <span className="text-xs text-left text-slate-400">
@@ -335,20 +340,20 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
             </div>
           ))}
         </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* Chart 3: Recent RPE Load Curve */}
-      <div className="rounded-3xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Flame className="w-4 h-4 text-amber-500" />
-            <h3 className="text-sm font-bold text-slate-900">
-              近期 RPE 體感負荷變化（1–10）
-            </h3>
-          </div>
-          <BarChart3 className="w-4 h-4 text-slate-300" />
-        </div>
-
+      {/* Chart 3: Recent RPE Load Curve (Collapsible) */}
+      <CollapsibleSection
+        title="近期 RPE 體感負荷變化（1–10）"
+        subtitle={
+          avgRecentRpe
+            ? `近期平均體感 RPE ${avgRecentRpe} • 共 ${recentRpeList.length} 筆`
+            : '完成運動紀錄後即自動繪製負荷曲線'
+        }
+        icon={<Flame className="w-4 h-4 text-amber-500" />}
+        badge={<BarChart3 className="w-4 h-4 text-slate-300" />}
+        defaultOpen={false}
+      >
         {recentRpeList.length === 0 ? (
           <p className="text-xs text-slate-400 text-center py-4">
             尚無運動紀錄，完成第一次紀錄或同步後即自動繪製 RPE 負荷曲線。
@@ -387,7 +392,7 @@ export function TrendsPanel({ profile, checkins, workouts }: TrendsPanelProps) {
             })}
           </div>
         )}
-      </div>
+      </CollapsibleSection>
     </section>
   );
 }

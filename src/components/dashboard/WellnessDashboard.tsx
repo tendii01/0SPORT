@@ -17,6 +17,7 @@ import {
 import { AcademyEntryCard } from '@/components/academy/AcademyEntryCard';
 import { AiCoachSection } from '@/components/ai/AiCoachSection';
 import { MetronomeWidget } from '@/components/tools/MetronomeWidget';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { getBodyPartLabel, getPersonaConfig } from '@/config/personas';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
 import { getIntensityLabel } from '@/lib/rules-engine/red-lines';
@@ -333,68 +334,89 @@ export function WellnessDashboard({
         </button>
       </div>
 
-      {/* Built-in 180 BPM Metronome for Slow Jogging & Starter */}
-      {(isSlowJog || isStarter) && <MetronomeWidget defaultBpm={180} />}
-
-      {/* Weekly Completion & Optional Steps Card */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarCheck2 className="w-4 h-4 text-emerald-600" />
-            <span className="text-sm font-bold text-slate-900">
-              {persona.ui.primaryMetricLabel}
+      {/* Built-in 180 BPM Metronome for Slow Jogging & Starter (Collapsible) */}
+      {(isSlowJog || isStarter) && (
+        <CollapsibleSection
+          title="180 步頻超慢跑節拍器"
+          subtitle="打開跟著節拍輕踏，不喘微笑跑"
+          icon={<Footprints className="w-4 h-4 text-teal-600" />}
+          badge={
+            <span className="rounded-full bg-teal-50 text-teal-700 px-2.5 py-0.5 text-xs font-bold">
+              180 BPM
             </span>
-          </div>
-          <span className="text-xs font-semibold text-emerald-700">
-            本週 {decision.weeklySessionCount} / {weeklyTargetDays} 天
-          </span>
-        </div>
-
-        <div
-          className="grid gap-2"
-          style={{
-            gridTemplateColumns: `repeat(${Math.min(weeklyTargetDays, 4)}, minmax(0, 1fr))`,
-          }}
+          }
+          defaultOpen={false}
         >
-          {Array.from({ length: Math.min(weeklyTargetDays, 4) }).map((_, idx) => {
-            const done = idx < decision.weeklySessionCount;
-            return (
-              <div
-                key={idx}
-                className={`rounded-xl border py-2.5 flex flex-col items-center justify-center gap-1 transition ${
-                  done
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-bold'
-                    : 'bg-slate-50 border-slate-200/80 text-slate-400'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span className="text-xs">
-                  {done ? '已打卡' : `第 ${idx + 1} 次`}
-                </span>
-              </div>
-            );
-          })}
+          <div className="pt-2">
+            <MetronomeWidget defaultBpm={180} />
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* Weekly Completion & Optional Steps Card (Collapsible) */}
+      <CollapsibleSection
+        title={persona.ui.primaryMetricLabel}
+        subtitle={
+          (isWalking || isStarter) && decision.weeklySteps > 0
+            ? `本週已累積 ${decision.weeklySteps.toLocaleString()} 步`
+            : '點此查看本週打卡天數進度'
+        }
+        icon={<CalendarCheck2 className="w-4 h-4 text-emerald-600" />}
+        badge={
+          <span className="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-bold">
+            {decision.weeklySessionCount} / {weeklyTargetDays} 天
+          </span>
+        }
+        defaultOpen={false}
+      >
+        <div className="space-y-3 pt-2">
+          <div
+            className="grid gap-2"
+            style={{
+              gridTemplateColumns: `repeat(${Math.min(weeklyTargetDays, 4)}, minmax(0, 1fr))`,
+            }}
+          >
+            {Array.from({ length: Math.min(weeklyTargetDays, 4) }).map((_, idx) => {
+              const done = idx < decision.weeklySessionCount;
+              return (
+                <div
+                  key={idx}
+                  className={`rounded-xl border py-2.5 flex flex-col items-center justify-center gap-1 transition ${
+                    done
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-bold'
+                      : 'bg-slate-50 border-slate-200/80 text-slate-400'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span className="text-xs">
+                    {done ? '已打卡' : `第 ${idx + 1} 次`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {(isWalking || isStarter) && decision.weeklySteps > 0 && (
+            <div className="rounded-xl bg-sky-50 border border-sky-200/80 px-3 py-2 text-xs text-sky-900 font-semibold flex items-center justify-between">
+              <span>本週已紀錄累積步數</span>
+              <span className="text-sm font-extrabold text-sky-700">
+                {decision.weeklySteps.toLocaleString()} 步
+              </span>
+            </div>
+          )}
         </div>
+      </CollapsibleSection>
 
-        {(isWalking || isStarter) && decision.weeklySteps > 0 && (
-          <div className="rounded-xl bg-sky-50 border border-sky-200/80 px-3 py-2 text-xs text-sky-900 font-semibold flex items-center justify-between">
-            <span>本週已紀錄累積步數</span>
-            <span className="text-sm font-extrabold text-sky-700">
-              {decision.weeklySteps.toLocaleString()} 步
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Body Check-in Summary */}
-      <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-500" />
-            <span className="text-sm font-bold text-slate-900">
-              {todayCheckin ? '今日身體狀態已回報' : '今日 10 秒身體檢查'}
-            </span>
-          </div>
+      {/* Body Check-in Summary (Collapsible) */}
+      <CollapsibleSection
+        title={todayCheckin ? '今日身體狀態已回報' : '今日 10 秒身體檢查'}
+        subtitle={
+          todayCheckin
+            ? `最高痠痛 ${decision.maxPainScore}/5 • 睡眠 ${todayCheckin.sleepQuality}/5 • 壓力 ${todayCheckin.lifeStress}/5`
+            : '出發前花 10 秒標記足底、膝蓋與睡眠'
+        }
+        icon={<Sparkles className="w-4 h-4 text-amber-500" />}
+        badge={
           <span
             className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
               todayCheckin
@@ -402,63 +424,66 @@ export function WellnessDashboard({
                 : 'bg-amber-100 text-amber-800'
             }`}
           >
-            {todayCheckin ? '已同步紅線' : '尚未回報'}
+            {todayCheckin ? '已同步' : '尚未回報'}
           </span>
+        }
+        defaultOpen={false}
+      >
+        <div className="space-y-3 pt-2">
+          {todayCheckin ? (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2">
+                <p className="text-xs text-slate-500">最高痠痛</p>
+                <p
+                  className={`text-sm font-bold mt-0.5 ${
+                    decision.maxPainScore >= 4 ? 'text-rose-600' : 'text-slate-900'
+                  }`}
+                >
+                  {decision.maxPainScore} / 5
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2">
+                <p className="text-xs text-slate-500">睡眠品質</p>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">
+                  {todayCheckin.sleepQuality} / 5
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2">
+                <p className="text-xs text-slate-500">生活壓力</p>
+                <p className="text-sm font-bold text-slate-900 mt-0.5">
+                  {todayCheckin.lifeStress} / 5
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-600 leading-relaxed">
+              出發前花 10 秒標記足底、膝蓋與昨晚睡眠狀況，讓系統幫你把關防受傷。
+            </p>
+          )}
+
+          {pastDiscomfort.length > 0 && !pastDiscomfort.includes('none') && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-slate-500">關注部位：</span>
+              {pastDiscomfort.map((part) => (
+                <span
+                  key={part}
+                  className="rounded-full bg-slate-50 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
+                >
+                  {getBodyPartLabel(part)}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onGoToCheckin}
+            className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] transition py-2.5 text-xs font-semibold text-white"
+          >
+            {todayCheckin ? '更新今日體感狀態' : '立即進行 10 秒體感回報'}
+          </button>
         </div>
-
-        {todayCheckin ? (
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-xs text-slate-500">最高痠痛</p>
-              <p
-                className={`text-sm font-bold mt-0.5 ${
-                  decision.maxPainScore >= 4 ? 'text-rose-600' : 'text-slate-900'
-                }`}
-              >
-                {decision.maxPainScore} / 5
-              </p>
-            </div>
-            <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-xs text-slate-500">睡眠品質</p>
-              <p className="text-sm font-bold text-slate-900 mt-0.5">
-                {todayCheckin.sleepQuality} / 5
-              </p>
-            </div>
-            <div className="rounded-xl bg-white border border-slate-200/80 p-2">
-              <p className="text-xs text-slate-500">生活壓力</p>
-              <p className="text-sm font-bold text-slate-900 mt-0.5">
-                {todayCheckin.lifeStress} / 5
-              </p>
-            </div>
-          </div>
-        ) : (
-          <p className="text-xs text-slate-600 leading-relaxed">
-            出發前花 10 秒標記足底、膝蓋與昨晚睡眠狀況，讓系統幫你把關防受傷。
-          </p>
-        )}
-
-        {pastDiscomfort.length > 0 && !pastDiscomfort.includes('none') && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-slate-500">關注部位：</span>
-            {pastDiscomfort.map((part) => (
-              <span
-                key={part}
-                className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700"
-              >
-                {getBodyPartLabel(part)}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onGoToCheckin}
-          className="w-full rounded-xl bg-white hover:bg-slate-100 border border-slate-200 active:scale-[0.99] transition py-2.5 text-xs font-semibold text-slate-800"
-        >
-          {todayCheckin ? '更新今日體感狀態' : '立即進行 10 秒體感回報'}
-        </button>
-      </div>
+      </CollapsibleSection>
 
       {/* Phase 3 AI Coach Review & 7-Day Dynamic Plan */}
       <AiCoachSection

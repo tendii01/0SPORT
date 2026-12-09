@@ -7,10 +7,12 @@ import {
   CheckCircle2,
   FlaskConical,
   HeartPulse,
+  MessageSquareText,
   Moon,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import {
   getBodyPartOptionsForPersona,
   getPersonaConfig,
@@ -271,124 +273,105 @@ export function DailyCheckinForm({
         </p>
       </div>
 
-      {/* Advanced Demo Shortcut for testing core red line */}
-      {!hideJargon && (
-        <button
-          type="button"
-          onClick={applyHrvOverrideDemo}
-          className="w-full flex items-center justify-between gap-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100/80 border border-indigo-200 px-3.5 py-2.5 text-left transition active:scale-[0.99]"
-        >
-          <div className="flex items-center gap-2">
-            <FlaskConical className="w-4 h-4 text-indigo-600 shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-indigo-950">
-                一鍵測試紅線：高 HRV (78 ms) × 膝蓋痠痛 4 分
-              </p>
-              <p className="text-xs text-indigo-700">
-                驗證「局部傷痛優先於手錶綠燈」強制降階邏輯
-              </p>
-            </div>
-          </div>
-        </button>
-      )}
-
-      {/* Yoga Demo Shortcut for testing wrist/lower-back protection */}
-      {isYoga && (
-        <button
-          type="button"
-          onClick={applyYogaWristDemo}
-          className="w-full flex items-center justify-between gap-2 rounded-2xl bg-rose-50 hover:bg-rose-100/80 border border-rose-200 px-3.5 py-2.5 text-left transition active:scale-[0.99]"
-        >
-          <div className="flex items-center gap-2">
-            <FlaskConical className="w-4 h-4 text-rose-600 shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-rose-950">
-                一鍵測試紅線：手腕痠痛 4 分 × 原定流瑜珈
-              </p>
-              <p className="text-xs text-rose-700">
-                驗證「手腕／下背達紅線時自動降階為修復陰瑜珈」保護
-              </p>
-            </div>
-          </div>
-        </button>
-      )}
-
-      {/* 1. Local Soreness Map (0-5) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <ShieldAlert className="w-4 h-4 text-rose-500" />
-            <h3 className="text-sm font-bold text-slate-900">
-              {isYoga ? '身體關節與肌群覺察（0–5 分）' : '局部不適／痠痛（0–5 分）'}
-            </h3>
-          </div>
-          <span className="text-xs font-semibold text-rose-600">
-            ≥ 4 分觸發安全紅線
-          </span>
-        </div>
-
-        <div className="space-y-2">
-          {bodyPartOptions.map((part) => {
-            const score = painMap[part.value] ?? 0;
-            const isWatched = watchAreas.includes(part.value);
-
-            return (
-              <div
-                key={part.value}
-                className={`rounded-2xl border p-3 transition ${
-                  score >= 4
-                    ? 'border-rose-300 bg-rose-50/60'
-                    : 'border-slate-200 bg-white'
+      {/* 1. Local Soreness Map (0-5) — Collapsible, auto-expanded if any pain > 0 */}
+      {(() => {
+        const painValues = Object.values(painMap).filter(
+          (v): v is number => typeof v === 'number' && v > 0
+        );
+        const maxPain = painValues.length > 0 ? Math.max(...painValues) : 0;
+        const activeCount = painValues.length;
+        return (
+          <CollapsibleSection
+            title={
+              isYoga
+                ? '身體關節與肌群覺察（0–5 分）'
+                : '局部不適／痠痛（0–5 分）'
+            }
+            subtitle={
+              activeCount > 0
+                ? `已標記 ${activeCount} 處部位 • 最高 ${maxPain} 分（≥ 4 分觸發紅線）`
+                : '目前皆無不適，若哪裡緊繃再點此展開標記'
+            }
+            icon={<ShieldAlert className="w-4 h-4 text-rose-500" />}
+            badge={
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  maxPain >= 4
+                    ? 'bg-rose-100 text-rose-700'
+                    : maxPain > 0
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-50 text-emerald-700'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-xs font-bold text-slate-900">
-                      {part.label}
-                    </span>
-                    {isWatched && (
-                      <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-xs font-semibold shrink-0">
-                        關注部位
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs text-slate-500 shrink-0">
-                    {score === 0
-                      ? '無感'
-                      : score <= 2
-                      ? '輕微緊繃'
-                      : score === 3
-                      ? '明顯痠痛'
-                      : score === 4
-                      ? '警戒紅線'
-                      : '劇痛休跑'}
-                  </span>
-                </div>
+                {maxPain > 0 ? `最高 ${maxPain} 分` : '皆無不適'}
+              </span>
+            }
+            defaultOpen={maxPain > 0}
+          >
+            <div className="space-y-2 pt-2">
+              {bodyPartOptions.map((part) => {
+                const score = painMap[part.value] ?? 0;
+                const isWatched = watchAreas.includes(part.value);
 
-                <div className="grid grid-cols-6 gap-1.5">
-                  {[0, 1, 2, 3, 4, 5].map((val) => {
-                    const active = score === val;
-                    return (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => handlePainScoreChange(part.value, val)}
-                        className={`rounded-xl border py-2 text-xs font-semibold transition active:scale-95 ${
-                          active
-                            ? PAIN_SCORE_COLORS[val]
-                            : 'bg-slate-50/60 text-slate-500 border-slate-200/80 hover:bg-slate-100'
-                        }`}
-                      >
-                        {val}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                return (
+                  <div
+                    key={part.value}
+                    className={`rounded-2xl border p-3 transition ${
+                      score >= 4
+                        ? 'border-rose-300 bg-rose-50/60'
+                        : 'border-slate-200 bg-slate-50/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-slate-900">
+                          {part.label}
+                        </span>
+                        {isWatched && (
+                          <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-xs font-semibold shrink-0">
+                            關注部位
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-slate-500 shrink-0">
+                        {score === 0
+                          ? '無感'
+                          : score <= 2
+                          ? '輕微緊繃'
+                          : score === 3
+                          ? '明顯痠痛'
+                          : score === 4
+                          ? '警戒紅線'
+                          : '劇痛休跑'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-6 gap-1.5">
+                      {[0, 1, 2, 3, 4, 5].map((val) => {
+                        const active = score === val;
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => handlePainScoreChange(part.value, val)}
+                            className={`rounded-xl border py-2 text-xs font-semibold transition active:scale-95 ${
+                              active
+                                ? PAIN_SCORE_COLORS[val]
+                                : 'bg-white text-slate-500 border-slate-200/80 hover:bg-slate-100'
+                            }`}
+                          >
+                            {val}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CollapsibleSection>
+        );
+      })()}
 
       {/* 2. Sleep Quality (1-5) */}
       <section className="space-y-2.5">
@@ -448,84 +431,89 @@ export function DailyCheckinForm({
         </div>
       </section>
 
-      {/* 4. Advanced Runner Only: Watch HRV & Tomorrow's Planned Intensity */}
+      {/* 4. Advanced Runner Only: Watch HRV & Tomorrow's Planned Intensity (Collapsible) */}
       {!hideJargon && (
-        <section className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3.5">
-          <div className="flex items-center gap-1.5">
-            <HeartPulse className="w-4 h-4 text-emerald-600" />
-            <h3 className="text-xs font-bold text-slate-900">
-              手錶指標與明日原定課表（選填，用於紅線交叉比對）
-            </h3>
-          </div>
+        <CollapsibleSection
+          title="手錶指標與明日原定課表（選填）"
+          subtitle={`HRV ${watchHrvInput || '--'} ms • 明日：${getIntensityLabel(
+            plannedIntensity,
+            false
+          )}`}
+          icon={<HeartPulse className="w-4 h-4 text-emerald-600" />}
+          defaultOpen={false}
+        >
+          <div className="space-y-3.5 pt-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-slate-600">
+                  清晨 HRV (ms)
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={10}
+                  max={200}
+                  placeholder="例：72"
+                  value={watchHrvInput}
+                  onChange={(e) => setWatchHrvInput(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </label>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="block space-y-1">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-slate-600">
+                  靜止心率 (bpm)
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={30}
+                  max={120}
+                  placeholder="例：50"
+                  value={restingHrInput}
+                  onChange={(e) => setRestingHrInput(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
               <span className="text-xs font-medium text-slate-600">
-                清晨 HRV (ms)
+                明日原定課表強度
               </span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={10}
-                max={200}
-                placeholder="例：72"
-                value={watchHrvInput}
-                onChange={(e) => setWatchHrvInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-slate-600">
-                靜止心率 (bpm)
-              </span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={30}
-                max={120}
-                placeholder="例：50"
-                value={restingHrInput}
-                onChange={(e) => setRestingHrInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-slate-600">
-              明日原定課表強度
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {PLANNED_OPTIONS_ADVANCED.map((intensity) => {
-                const active = plannedIntensity === intensity;
-                return (
-                  <button
-                    key={intensity}
-                    type="button"
-                    onClick={() => onPlannedIntensityChange(intensity)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
-                      active
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {getIntensityLabel(intensity, false)}
-                  </button>
-                );
-              })}
+              <div className="flex flex-wrap gap-1.5">
+                {PLANNED_OPTIONS_ADVANCED.map((intensity) => {
+                  const active = plannedIntensity === intensity;
+                  return (
+                    <button
+                      key={intensity}
+                      type="button"
+                      onClick={() => onPlannedIntensityChange(intensity)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
+                        active
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {getIntensityLabel(intensity, false)}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
-      {/* Yoga Only: Planned Yoga Style Selector */}
+      {/* Yoga Only: Planned Yoga Style Selector (Collapsible) */}
       {isYoga && (
-        <section className="rounded-2xl bg-rose-50/50 border border-rose-200/80 p-4 space-y-2">
-          <span className="text-xs font-bold text-slate-900">
-            原本預計上的瑜珈類型
-          </span>
-          <div className="flex flex-wrap gap-1.5">
+        <CollapsibleSection
+          title="原本預計上的瑜珈類型（選填）"
+          subtitle={`目前選擇：${getIntensityLabel(plannedIntensity, true)}`}
+          icon={<HeartPulse className="w-4 h-4 text-rose-500" />}
+          defaultOpen={false}
+        >
+          <div className="flex flex-wrap gap-1.5 pt-2">
             {PLANNED_OPTIONS_YOGA.map((intensity) => {
               const active = plannedIntensity === intensity;
               return (
@@ -544,30 +532,57 @@ export function DailyCheckinForm({
               );
             })}
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
-      {/* Optional Note */}
-      <section className="space-y-1.5">
-        <label
-          htmlFor="readiness-note"
-          className="text-xs font-semibold text-slate-700"
-        >
-          一句話備註（選填）
-        </label>
-        <input
-          id="readiness-note"
-          type="text"
-          placeholder={
-            hideJargon
-              ? '例：今天下班有點累，但想出去走走流汗'
-              : '例：昨天跑完間歇後小腿微緊、晚上加班'
-          }
-          value={readinessNote}
-          onChange={(e) => setReadinessNote(e.target.value)}
-          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
-        />
-      </section>
+      {/* Optional Note & Demo Tests (Collapsible) */}
+      <CollapsibleSection
+        title="備註與進階選項（選填）"
+        subtitle={readinessNote.trim() ? readinessNote.trim() : '可留下今日體感備註'}
+        icon={<MessageSquareText className="w-4 h-4 text-slate-500" />}
+        defaultOpen={false}
+      >
+        <div className="space-y-3 pt-2">
+          <input
+            id="readiness-note"
+            type="text"
+            placeholder={
+              hideJargon
+                ? '例：今天下班有點累，但想出去走走流汗'
+                : '例：昨天跑完間歇後小腿微緊、晚上加班'
+            }
+            value={readinessNote}
+            onChange={(e) => setReadinessNote(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+          />
+
+          {!hideJargon && (
+            <button
+              type="button"
+              onClick={applyHrvOverrideDemo}
+              className="w-full flex items-center gap-2 rounded-xl bg-indigo-50 hover:bg-indigo-100/80 border border-indigo-200 px-3 py-2 text-left transition"
+            >
+              <FlaskConical className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span className="text-xs font-semibold text-indigo-950">
+                體驗紅線測試：高 HRV (78 ms) × 膝蓋痠痛 4 分
+              </span>
+            </button>
+          )}
+
+          {isYoga && (
+            <button
+              type="button"
+              onClick={applyYogaWristDemo}
+              className="w-full flex items-center gap-2 rounded-xl bg-rose-50 hover:bg-rose-100/80 border border-rose-200 px-3 py-2 text-left transition"
+            >
+              <FlaskConical className="w-4 h-4 text-rose-600 shrink-0" />
+              <span className="text-xs font-semibold text-rose-950">
+                體驗紅線測試：手腕痠痛 4 分 × 原定流瑜珈
+              </span>
+            </button>
+          )}
+        </div>
+      </CollapsibleSection>
 
       {/* Live Rules-Engine Evaluation Preview */}
       <section

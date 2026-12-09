@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   RefreshCw,
   ShieldAlert,
@@ -65,6 +67,7 @@ export function AiCoachSection({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [staleNotice, setStaleNotice] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
 
   // 當體感回報、訓練紀錄、排課條件或個人身體作息變動且已有復盤時，提示可重新產生最新復盤
   const contextSignature = JSON.stringify({
@@ -196,47 +199,75 @@ export function AiCoachSection({
       : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
   return (
-    <section className="rounded-3xl bg-white border border-slate-200 p-4 space-y-4 shadow-sm">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5">
-            <Sparkles
-              className={`w-4 h-4 ${
-                accent === 'rose'
-                  ? 'text-rose-500'
-                  : accent === 'indigo'
-                  ? 'text-indigo-600'
-                  : accent === 'sky'
-                  ? 'text-sky-600'
-                  : accent === 'teal'
-                  ? 'text-teal-600'
-                  : accent === 'amber'
-                  ? 'text-amber-600'
-                  : 'text-emerald-600'
-              }`}
-            />
-            <h3 className="text-sm font-bold text-slate-900">
+    <section className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs">
+      {/* Collapsible Header */}
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+        className="w-full flex items-center justify-between gap-2.5 px-4 py-3.5 text-left hover:bg-slate-50/80 transition"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Sparkles
+            className={`w-4 h-4 shrink-0 ${
+              accent === 'rose'
+                ? 'text-rose-500'
+                : accent === 'indigo'
+                ? 'text-indigo-600'
+                : accent === 'sky'
+                ? 'text-sky-600'
+                : accent === 'teal'
+                ? 'text-teal-600'
+                : accent === 'amber'
+                ? 'text-amber-600'
+                : 'text-emerald-600'
+            }`}
+          />
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-900 truncate">
               AI 專屬教練復盤 × 未來 7 天課表
             </h3>
+            <p className="text-xs text-slate-500 truncate mt-0.5">
+              {review
+                ? review.coachHeadline
+                : '點擊展開產生今日專屬復盤與 7 天安全課表'}
+            </p>
           </div>
-          <p className="text-xs text-slate-500">
-            先為你守住防受傷安全紅線，再量身產出個人化復盤與課表
-          </p>
         </div>
 
-        {review && (
-          <button
-            type="button"
-            onClick={handleGenerateReview}
-            disabled={loading}
-            className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition shrink-0"
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className={`rounded-full border px-2 py-0.5 text-xs font-bold ${
+              review
+                ? badgeBg
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}
           >
-            <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-            <span>更新</span>
-          </button>
-        )}
-      </div>
+            {review ? (staleNotice ? '可更新' : '已產出') : '展開'}
+          </span>
+          {isOpen ? (
+            <ChevronUp className="w-5 h-5 text-slate-500 shrink-0" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />
+          )}
+        </div>
+      </button>
+
+      {isOpen && (
+        <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-4">
+          {review && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleGenerateReview}
+                disabled={loading}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition"
+              >
+                <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+                <span>重新產生最新復盤</span>
+              </button>
+            </div>
+          )}
 
       {/* 進階跑者專屬：排課條件與配速基準設定面板 */}
       {profile.personaId === 'advanced_runner' && onSaveSchedulePreferences && (
@@ -498,6 +529,8 @@ export function AiCoachSection({
               })}
             </div>
           </div>
+        </div>
+      )}
         </div>
       )}
     </section>

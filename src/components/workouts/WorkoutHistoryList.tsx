@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Calendar, Clock, Flame, Footprints, Gauge, Route, Trash2 } from 'lucide-react';
+import { Calendar, Clock, Flame, Footprints, Gauge, History, Route, Trash2 } from 'lucide-react';
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { getPersonaConfig } from '@/config/personas';
 import { formatPace, getIntensityLabel } from '@/lib/rules-engine/red-lines';
 import type { PersonaId, WorkoutLog } from '@/types';
@@ -33,17 +34,33 @@ export function WorkoutHistoryList({
     );
   }
 
-  return (
-    <div className="space-y-2.5">
-      <h4 className="text-xs font-bold text-slate-500 px-1">
-        近期運動紀錄（共 {workouts.length} 筆）
-      </h4>
+  const latest = workouts[0];
 
-      {workouts.map((w) => (
-        <div
-          key={w.id}
-          className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2"
-        >
+  return (
+    <CollapsibleSection
+      title={`近期運動紀錄（共 ${workouts.length} 筆）`}
+      subtitle={
+        latest
+          ? `最近：${latest.workoutDate} ${getIntensityLabel(
+              latest.intensity,
+              hideJargon
+            )} ${latest.durationMinutes} 分`
+          : undefined
+      }
+      icon={<History className="w-4 h-4 text-slate-600" />}
+      badge={
+        <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 text-xs font-bold">
+          {workouts.length} 筆
+        </span>
+      }
+      defaultOpen={false}
+    >
+      <div className="space-y-2.5 pt-2">
+        {workouts.map((w) => (
+          <div
+            key={w.id}
+            className="rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3.5 space-y-2"
+          >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -98,9 +115,10 @@ export function WorkoutHistoryList({
                 {formatPace(w.avgPaceSecPerKm)}
               </span>
             )}
+            </div>
           </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </CollapsibleSection>
   );
 }
