@@ -183,48 +183,96 @@ export function SocialShareStudioModal({
     }, 4500);
   };
 
-  const handleNativeShareWithImage = async () => {
-    await copyCaption();
-    if (cardBlob && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      const file = new File([cardBlob], 'runsense-stats-card.png', {
-        type: 'image/png',
-      });
-      const canShareFiles =
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [file] });
+  const isIosDevice =
+    typeof navigator !== 'undefined' &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent);
 
-      if (canShareFiles) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: '我的運動統計雷達圖',
-            text: postText,
-          });
-          showToast('已開啟分享選單（貼文也同步複製到剪貼簿，若社群未帶字可直接貼上！）');
-          return;
-        } catch {
-          return;
-        }
+  const buildPngFile = (): File | null => {
+    if (!cardBlob) return null;
+    return new File(
+      [cardBlob],
+      `runsense-${mode}-${new Date().toISOString().slice(0, 10)}.png`,
+      { type: 'image/png' }
+    );
+  };
+
+  const canShareImageFile = (file: File | null): file is File => {
+    if (!file || typeof navigator === 'undefined') return false;
+    return (
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [file] })
+    );
+  };
+
+  /**
+   * 儲存圖卡至手機相簿：
+   * iOS / Android 若只傳 { files: [file] }（不混傳 text），系統選單會直接顯示「儲存影像」存進照片相簿！
+   * 電腦版則直接下載至「下載項目」資料夾。
+   */
+  const handleSaveToAlbum = async () => {
+    const file = buildPngFile();
+    if (canShareImageFile(file)) {
+      try {
+        await navigator.share({ files: [file] });
+        showToast('✅ 在選單點選「儲存影像」即可直接存進手機相簿！');
+        return;
+      } catch {
+        return;
       }
     }
 
     downloadImageFile();
-    showToast('✅ 已下載高畫質圖卡並複製貼文文字！打開 Threads／臉書直接貼文選圖即可');
+    showToast(
+      isIosDevice
+        ? '已存至 iPhone「檔案」App 的「下載項目」；若要存進「照片」相簿，請長按上方雷達圖並點「儲存到照片」👍'
+        : '✅ 已下載高畫質 PNG 至電腦的「下載項目」資料夾！'
+    );
+  };
+
+  const handleNativeShareWithImage = async () => {
+    await copyCaption();
+    const file = buildPngFile();
+    if (canShareImageFile(file)) {
+      try {
+        // 僅傳遞圖片檔案，iOS 選單才會同時顯示「儲存影像」與 Threads／臉書／LINE；文案已自動複製到剪貼簿！
+        await navigator.share({ files: [file] });
+        showToast('✅ 貼文已複製到剪貼簿！選「儲存影像」可存相簿，或直接傳到 Threads／臉書再貼上文字');
+        return;
+      } catch {
+        return;
+      }
+    }
+
+    downloadImageFile();
+    showToast('✅ 已下載圖卡至「下載項目」並複製貼文文字！打開 Threads／臉書直接貼文選圖即可');
   };
 
   const handlePostToThreads = async () => {
     await copyCaption();
-    downloadImageFile();
+    if (!isIosDevice) {
+      downloadImageFile();
+    }
     const url = buildThreadsIntentUrl(postText);
     window.open(url, '_blank', 'noopener,noreferrer');
-    showToast('✅ 已自動帶入 Threads 貼文並存好雷達圖卡，在 Threads 附上剛存的圖片就能發出！');
+    showToast(
+      isIosDevice
+        ? '✅ 已帶入 Threads 貼文！請先長按上方圖卡（或點「存到手機相簿」）存進相簿，再於 Threads 選圖即可'
+        : '✅ 已自動帶入 Threads 貼文並下載雷達圖卡至「下載項目」，在 Threads 選圖就能發出！'
+    );
   };
 
   const handlePostToFacebook = async () => {
     await copyCaption();
-    downloadImageFile();
+    if (!isIosDevice) {
+      downloadImageFile();
+    }
     window.open('https://www.facebook.com/', '_blank', 'noopener,noreferrer');
-    showToast('✅ 已複製貼文並存好雷達圖卡！在臉書貼文框「貼上文字＋選取剛存的圖片」即可發出');
+    showToast(
+      isIosDevice
+        ? '✅ 已複製貼文！請先長按上方圖卡（或點「存到手機相簿」）存進相簿，進臉書貼上文字＋選圖即可'
+        : '✅ 已複製貼文並下載雷達圖卡至「下載項目」！在臉書貼文框「貼上文字＋選圖」即可發出'
+    );
   };
 
   const handleCycleTone = () => {
@@ -314,20 +362,26 @@ export function SocialShareStudioModal({
           </div>
 
           {/* Generated High-Res Image Preview */}
-          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 aspect-[4/5] flex items-center justify-center relative">
-            {rendering || !previewUrl ? (
-              <div className="flex flex-col items-center gap-2 text-slate-300 text-xs">
-                <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-                <span>繪製高畫質 1080×1350 圖卡中...</span>
-              </div>
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={previewUrl}
-                alt="運動數據統計圖卡預覽"
-                className="w-full h-full object-contain"
-              />
-            )}
+          <div className="space-y-1.5">
+            <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 aspect-[4/5] flex items-center justify-center relative">
+              {rendering || !previewUrl ? (
+                <div className="flex flex-col items-center gap-2 text-slate-300 text-xs">
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+                  <span>繪製高畫質 1080×1350 圖卡中...</span>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl}
+                  alt="運動數據統計圖卡預覽"
+                  className="w-full h-full object-contain"
+                  style={{ WebkitTouchCallout: 'default' }}
+                />
+              )}
+            </div>
+            <p className="text-xs text-center text-slate-500">
+              💡 手機直接<strong>長按上方圖卡 →「儲存到照片」</strong>，或點下方按鈕存進相簿
+            </p>
           </div>
 
           {/* Social Post Editor (Threads / Facebook) */}
@@ -449,14 +503,11 @@ export function SocialShareStudioModal({
             <button
               type="button"
               disabled={rendering || !previewUrl}
-              onClick={() => {
-                downloadImageFile();
-                showToast('✅ 已下載高畫質 PNG 圖卡至裝置！');
-              }}
+              onClick={() => void handleSaveToAlbum()}
               className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 py-2.5 text-xs font-bold transition"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>僅下載高畫質圖卡 (PNG)</span>
+              <span>存到手機相簿（點選「儲存影像」）／電腦下載</span>
             </button>
           </div>
         </div>
