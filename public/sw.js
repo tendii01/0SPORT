@@ -1,5 +1,5 @@
 // RunSense AI PWA Service Worker (Network-first safe shell + Optional Web Push Notifications)
-const CACHE_NAME = 'runsense-ai-v2';
+const CACHE_NAME = 'runsense-ai-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -72,10 +72,9 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: '/icon-512.svg',
-      badge: '/icon-512.svg',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       tag: data.tag,
-      renotify: true,
       data: { url: data.url },
     })
   );

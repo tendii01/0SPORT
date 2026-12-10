@@ -243,21 +243,29 @@ export async function sendWebPushNotification(
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
         TTL: '86400',
-        Urgency: 'normal',
+        Urgency: 'high',
       },
       body: new Uint8Array(body),
       signal: AbortSignal.timeout(8000),
     });
 
     if (res.status === 404 || res.status === 410) {
-      return { ok: false, status: res.status, expired: true };
+      return { ok: false, status: res.status, expired: true, error: `HTTP ${res.status} (訂閱已失效)` };
     }
 
     if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.text()).trim().slice(0, 140);
+      } catch {
+        // ignore body read error
+      }
       return {
         ok: false,
         status: res.status,
-        error: `Push service HTTP ${res.status}`,
+        error: detail
+          ? `Push service HTTP ${res.status}: ${detail}`
+          : `Push service HTTP ${res.status}`,
       };
     }
 

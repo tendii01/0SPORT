@@ -116,14 +116,19 @@ export async function POST(request: Request) {
   let pushSent = false;
   if (getVapidConfig()) {
     try {
-      const [{ data: senderRow }, { data: targetsRaw }] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('full_name')
-          .eq('id', user.id)
-          .maybeSingle(),
-        supabase.rpc('get_friend_push_targets', { p_receiver_id: friendId }),
-      ]);
+      const [{ data: senderRow }, { data: targetsRaw, error: rpcErr }] =
+        await Promise.all([
+          supabase
+            .from('profiles')
+            .select('full_name')
+            .eq('id', user.id)
+            .maybeSingle(),
+          supabase.rpc('get_friend_push_targets', { p_receiver_id: friendId }),
+        ]);
+
+      if (rpcErr) {
+        console.error('[cheer-push] get_friend_push_targets error:', rpcErr.code, rpcErr.message);
+      }
 
       const targets = Array.isArray(targetsRaw)
         ? (targetsRaw as WebPushSubscriptionRecord[])
@@ -135,14 +140,18 @@ export async function POST(request: Request) {
             senderRow.full_name.trim()) ||
           '你的運動夥伴';
 
+        const cheerTag = `runsense-cheer-${today}-${Date.now()}`;
         const results = await Promise.allSettled(
           targets.map(async (target) => {
             const sendRes = await sendWebPushNotification(target, {
               title: '👏 收到夥伴加油打氣！',
               body: `${senderName} 今天幫你加油按讚，一起無痛動起來！`,
               url: '/dashboard?tab=profile',
-              tag: `runsense-cheer-${today}`,
+              tag: cheerTag,
             });
+            if (!sendRes.ok) {
+              console.error('[cheer-push] send failed:', sendRes.status, sendRes.error);
+            }
             if (sendRes.expired && target.id) {
               await supabase.rpc('prune_expired_push_subscription', {
                 p_subscription_id: target.id,
@@ -156,8 +165,8 @@ export async function POST(request: Request) {
           (r) => r.status === 'fulfilled' && r.value === true
         );
       }
-    } catch {
-      // 推播為加值通知，失敗不影響加油擊掌主功能
+    } catch (err) {
+      console.error('[cheer-push] unexpected error:', err instanceof Error ? err.message : err);
     }
   }
 

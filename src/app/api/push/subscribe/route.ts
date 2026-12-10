@@ -59,6 +59,7 @@ export async function GET() {
       vapidPublicKey: vapid?.publicKey ?? null,
       notifyCheers: false,
       deviceCount: 0,
+      endpoints: [],
       schemaReady: false,
     });
   }
@@ -80,7 +81,7 @@ export async function GET() {
     );
   }
 
-  const [{ data: profileRow, error: profErr }, { count, error: subErr }] =
+  const [{ data: profileRow, error: profErr }, { data: subRows, error: subErr }] =
     await Promise.all([
       supabase
         .from('profiles')
@@ -89,7 +90,7 @@ export async function GET() {
         .maybeSingle(),
       supabase
         .from('push_subscriptions')
-        .select('id', { count: 'exact', head: true })
+        .select('endpoint')
         .eq('user_id', user.id),
     ]);
 
@@ -102,15 +103,21 @@ export async function GET() {
       vapidPublicKey: vapid?.publicKey ?? null,
       notifyCheers: false,
       deviceCount: 0,
+      endpoints: [],
       schemaReady: false,
     });
   }
 
+  const endpoints = (subRows ?? [])
+    .map((r) => (typeof r.endpoint === 'string' ? r.endpoint : ''))
+    .filter(Boolean);
+
   return NextResponse.json({
     configured: Boolean(vapid),
     vapidPublicKey: vapid?.publicKey ?? null,
-    notifyCheers: Boolean(profileRow?.notify_cheers) && (count ?? 0) > 0,
-    deviceCount: count ?? 0,
+    notifyCheers: Boolean(profileRow?.notify_cheers) && endpoints.length > 0,
+    deviceCount: endpoints.length,
+    endpoints,
     schemaReady: true,
   });
 }
@@ -231,14 +238,19 @@ export async function POST(request: Request) {
     .update({ notify_cheers: true })
     .eq('id', user.id);
 
-  const { count } = await supabase
+  const { data: updatedSubs } = await supabase
     .from('push_subscriptions')
-    .select('id', { count: 'exact', head: true })
+    .select('endpoint')
     .eq('user_id', user.id);
+
+  const endpoints = (updatedSubs ?? [])
+    .map((r) => (typeof r.endpoint === 'string' ? r.endpoint : ''))
+    .filter(Boolean);
 
   return NextResponse.json({
     ok: true,
     notifyCheers: true,
-    deviceCount: count ?? 1,
+    deviceCount: endpoints.length || 1,
+    endpoints,
   });
 }
