@@ -31,6 +31,54 @@ function stripJsonFences(raw: string): string {
     .trim();
 }
 
+export interface RaceParseImageInput {
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  /** Pure base64 payload (no data: prefix) */
+  data: string;
+}
+
+/**
+ * 偵測目標網頁是否被導向「人機安全驗證」或防爬蟲擋頁（例如伊貝特 sv.e-better.com.tw/verify、Cloudflare Turnstile）
+ * 偵測到時絕不將驗證頁文字誤送 AI 或寫入共用賽事資料庫。
+ */
+export function isHumanVerificationOrBlockedPage(
+  html: string,
+  finalUrl?: string
+): boolean {
+  const urlLower = (finalUrl || '').toLowerCase();
+  if (
+    urlLower.includes('sv.e-better.com.tw/verify') ||
+    urlLower.includes('/cdn-cgi/challenge') ||
+    urlLower.includes('challenges.cloudflare.com')
+  ) {
+    return true;
+  }
+
+  const headSample = html.slice(0, 12000);
+  const lower = headSample.toLowerCase();
+
+  if (
+    lower.includes('challenges.cloudflare.com') ||
+    lower.includes('cf-turnstile') ||
+    lower.includes('cf-chl-bypass') ||
+    lower.includes('attention required! | cloudflare') ||
+    lower.includes('just a moment...') ||
+    lower.includes('verify you are human') ||
+    lower.includes('enable javascript and cookies to continue')
+  ) {
+    return true;
+  }
+
+  if (
+    headSample.includes('人機驗證') &&
+    (headSample.includes('安全驗證') || headSample.includes('為保護您前往'))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * 將賽事官網 HTML 清理為乾淨可讀純文字，保留標題、描述與段落換行
  */
@@ -234,47 +282,63 @@ function sanitizeParsedDraft(
 }
 
 /**
- * 使用 Gemini AI 將各種不同主辦單位的賽事官網／簡章內容，整理成統一標準格式
+ * 使用 Gemini AI 將各種不同主辦單位的賽事官網／簡章文字／手機截圖，整理成統一標準格式
  */
 export async function parseRaceInfoWithGemini(params: {
   rawText: string;
   officialUrl?: string;
+  images?: RaceParseImageInput[];
 }): Promise<{
   draft: RaceParseDraft;
   source: 'gemini' | 'fallback';
 }> {
-  const { rawText, officialUrl } = params;
+  const { rawText, officialUrl, images = [] } = params;
   const trimmedText = rawText.trim().slice(0, 16000);
   const fallback = parseRaceInfoFallback(trimmedText, officialUrl);
   const apiKey = getGeminiApiKey();
 
-  if (!apiKey || trimmedText.length < 10) {
+  if (!apiKey || (trimmedText.length < 10 && images.length === 0)) {
     return { draft: fallback, source: 'fallback' };
   }
 
   const systemPrompt = [
     '你是台灣路跑與馬拉松賽事資訊整理專家。',
-    '請將使用者提供的賽事官網內容或簡章文字，整理成乾淨、統一、好讀的繁體中文 JSON 欄位。',
+    '請將使用者提供的賽事官網內容、簡章文字或簡章截圖（包含活動主視覺海報與簡章表格文字），整理成乾淨、統一、好讀的繁體中文 JSON 欄位。',
     '只輸出合法 JSON 物件，不要加任何多餘說明。找不到的欄位請填 null，絕不可憑空捏造日期或地點。',
     '欄位規格：',
-    '- name: 字串，賽事正式名稱（例如：2026 新竹城市馬拉松）',
-    '- raceDate: 字串 YYYY-MM-DD（若是民國年請自動加 1911 轉西元年）',
+    '- name: 字串，賽事正式名稱（例如：2027 海風馬拉松、2026 新竹城市馬拉松）',
+    '- raceDate: 字串 YYYY-MM-DD（若是民國年請自動加 1911 轉西元年；若圖片海報寫 2027.3/28 請轉為 2027-03-28）',
     '- startTime: 字串，起跑／檢錄時間摘要（例如：06:00 全馬起跑／06:20 半馬起跑）',
     '- category: 下列之一 full_marathon | half_marathon | ultra_marathon | 10k | 5k | trail | walk_fun | other（若有多組別，優先選主要或最長組別，如全馬或半馬）',
     '- distanceKm: 數字（公里，如 42.2、21.1、10）',
-    '- venueName: 字串，起跑主會場名稱（例如：新竹市樹林頭公園）',
+    '- venueName: 字串，起跑主會場名稱（例如：永安漁港、新竹市樹林頭公園）',
     '- venueAddress: 字串，會場詳細地址或所在區域（利於 Google Maps 導航）',
     '- parkingInfo: 字串，用簡潔條列整理「週邊停車場、接駁車、交通管制或大眾運輸」資訊',
-    '- logisticsNotes: 字串，用簡潔條列整理「寄物時間、物資報到方式、關門時間、賽前注意事項」',
+    '- logisticsNotes: 字串，用簡潔條列整理「主辦單位、聯絡方式、寄物時間、物資報到方式、關門時間、賽前注意事項」',
   ].join('\n');
 
   const userPrompt = [
     officialUrl ? `賽事網址：${officialUrl}` : '',
-    '以下為賽事簡章或網頁原始內容：',
-    trimmedText,
+    trimmedText
+      ? `以下為賽事簡章或網頁原始內容：\n\n${trimmedText}`
+      : '請仔細辨識附圖中的賽事主視覺與簡章文字，整理成標準賽事欄位。',
   ]
     .filter(Boolean)
     .join('\n\n');
+
+  const userParts: Array<
+    | { text: string }
+    | { inlineData: { mimeType: string; data: string } }
+  > = [{ text: userPrompt }];
+
+  for (const img of images.slice(0, 3)) {
+    userParts.push({
+      inlineData: {
+        mimeType: img.mimeType,
+        data: img.data,
+      },
+    });
+  }
 
   for (const model of GEMINI_PARSE_MODELS) {
     try {
@@ -287,13 +351,13 @@ export async function parseRaceInfoWithGemini(params: {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            contents: [{ role: 'user', parts: userParts }],
             generationConfig: {
               temperature: 0.2,
               responseMimeType: 'application/json',
             },
           }),
-          signal: AbortSignal.timeout(18000),
+          signal: AbortSignal.timeout(22000),
         }
       );
 

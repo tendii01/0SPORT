@@ -162,6 +162,9 @@ export function RaceEditorModal({
   );
   const [aiUrlInput, setAiUrlInput] = useState(initialRace?.officialUrl ?? '');
   const [aiRawText, setAiRawText] = useState('');
+  const [aiScreenshots, setAiScreenshots] = useState<
+    Array<{ id: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; data: string; previewUrl: string }>
+  >([]);
   const [parsingAi, setParsingAi] = useState(false);
   const [lastParseWasCached, setLastParseWasCached] = useState(false);
   const [aiMessage, setAiMessage] = useState<{
@@ -174,6 +177,7 @@ export function RaceEditorModal({
 
   const certInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const aiScreenshotInputRef = useRef<HTMLInputElement>(null);
 
   const fetchCatalogEntries = useCallback(async (q: string) => {
     setCatalogLoading(true);
@@ -260,8 +264,66 @@ export function RaceEditorModal({
     }
   };
 
+  const handleAddAiScreenshots = async (files: File[]) => {
+    const remaining = 3 - aiScreenshots.length;
+    if (remaining <= 0 || files.length === 0) return;
+    setErrorMsg(null);
+
+    const added: Array<{
+      id: string;
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+      data: string;
+      previewUrl: string;
+    }> = [];
+
+    for (const file of files.slice(0, remaining)) {
+      try {
+        const compressed = await compressRaceImage(file, {
+          maxDimension: 1440,
+          quality: 0.8,
+        });
+        const base64Data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const res = typeof reader.result === 'string' ? reader.result : '';
+            const idx = res.indexOf(',');
+            resolve(idx >= 0 ? res.slice(idx + 1) : res);
+          };
+          reader.onerror = () => reject(new Error('讀取截圖失敗'));
+          reader.readAsDataURL(compressed.file);
+        });
+        const previewUrl = URL.createObjectURL(compressed.file);
+        added.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          mimeType: 'image/jpeg',
+          data: base64Data,
+          previewUrl,
+        });
+      } catch {
+        setErrorMsg('部分截圖無法讀取，請確認為 JPG／PNG 圖片');
+      }
+    }
+
+    if (added.length > 0) {
+      setAiScreenshots((prev) => [...prev, ...added].slice(0, 3));
+    }
+  };
+
+  const handleRemoveAiScreenshot = (id: string) => {
+    setAiScreenshots((prev) => {
+      const target = prev.find((s) => s.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((s) => s.id !== id);
+    });
+  };
+
   const handleAiParse = async (forceRefresh = false) => {
-    if ((!aiUrlInput.trim() && !aiRawText.trim()) || parsingAi) return;
+    if (
+      (!aiUrlInput.trim() && !aiRawText.trim() && aiScreenshots.length === 0) ||
+      parsingAi
+    ) {
+      return;
+    }
     setParsingAi(true);
     setAiMessage(null);
     setLastParseWasCached(false);
@@ -276,6 +338,13 @@ export function RaceEditorModal({
           rawText: aiRawText.trim() || undefined,
           raceNameHint: name.trim() || undefined,
           forceRefresh,
+          images:
+            aiScreenshots.length > 0
+              ? aiScreenshots.map((s) => ({
+                  mimeType: s.mimeType,
+                  data: s.data,
+                }))
+              : undefined,
         }),
       });
       const data = (await res.json()) as {
@@ -723,10 +792,72 @@ export function RaceEditorModal({
                     placeholder="或直接複製官網簡章／交通停車說明貼在這裡（遇到防爬蟲網站最好用！）"
                     className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
                   />
+
+                  {/* 手機簡章截圖辨識（遇到伊貝特等人機驗證網站時，截圖 1~3 張讓 AI 直接看圖整理！） */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-indigo-900">
+                        或上傳簡章手機截圖讓 AI 看圖整理（{aiScreenshots.length} / 3 張）
+                      </span>
+                      {aiScreenshots.length < 3 && (
+                        <button
+                          type="button"
+                          disabled={parsingAi}
+                          onClick={() => aiScreenshotInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 shrink-0"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>選取截圖</span>
+                        </button>
+                      )}
+                      <input
+                        ref={aiScreenshotInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          const list = Array.from(e.target.files ?? []);
+                          e.target.value = '';
+                          if (list.length > 0) void handleAddAiScreenshots(list);
+                        }}
+                      />
+                    </div>
+
+                    {aiScreenshots.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2">
+                        {aiScreenshots.map((shot, idx) => (
+                          <div
+                            key={shot.id}
+                            className="relative aspect-[4/3] rounded-xl overflow-hidden border border-indigo-200 bg-white"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={shot.previewUrl}
+                              alt={`簡章截圖 ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAiScreenshot(shot.id)}
+                              className="absolute top-1 right-1 rounded-full bg-slate-900/75 text-white p-1"
+                              aria-label="移除截圖"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     type="button"
                     disabled={
-                      parsingAi || (!aiUrlInput.trim() && !aiRawText.trim())
+                      parsingAi ||
+                      (!aiUrlInput.trim() &&
+                        !aiRawText.trim() &&
+                        aiScreenshots.length === 0)
                     }
                     onClick={() => void handleAiParse(false)}
                     className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white py-2.5 text-xs font-bold transition"
@@ -739,6 +870,8 @@ export function RaceEditorModal({
                     <span>
                       {parsingAi
                         ? '查詢資料庫與 AI 整理中...'
+                        : aiScreenshots.length > 0
+                        ? `AI 看圖整理簡章（${aiScreenshots.length} 張截圖）`
                         : '查詢資料庫 ／ AI 整理成標準卡片'}
                     </span>
                   </button>

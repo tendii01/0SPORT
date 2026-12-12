@@ -21,6 +21,7 @@ import {
 } from './catalog.ts';
 import {
   extractReadableTextFromHtml,
+  isHumanVerificationOrBlockedPage,
   parseRaceInfoFallback,
 } from './parser.ts';
 import {
@@ -333,4 +334,24 @@ test('Google Calendar link and .ics export include Taipei start time, venue, par
   assert.ok(shareText.includes('2026/11/15'));
   assert.ok(shareText.includes('https://sports.wsm.com.tw/gcal/'));
   assert.equal(shareText.includes('%'), false);
+});
+
+test('isHumanVerificationOrBlockedPage detects bao-ming Turnstile gate while allowing real race HTML', () => {
+  const baoMingVerifyHtml = `<!DOCTYPE html><html><head><title>安全驗證</title></head><body><h1>安全驗證</h1><p>為保護您前往 伊貝特報名網 的連線，請完成下方人機驗證。</p><script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script></body></html>`;
+  assert.equal(
+    isHumanVerificationOrBlockedPage(
+      baoMingVerifyHtml,
+      'https://sv.e-better.com.tw/verify?s=bao-ming.com'
+    ),
+    true
+  );
+
+  const realRaceHtml = `<!DOCTYPE html><html><head><title>2027海風馬拉松</title></head><body><h1>2027海風馬拉松</h1><p>活動日期：2027年3月28日 地點：永安漁港</p></body></html>`;
+  assert.equal(
+    isHumanVerificationOrBlockedPage(
+      realRaceHtml,
+      'https://bao-ming.com/eb/content/7214'
+    ),
+    false
+  );
 });

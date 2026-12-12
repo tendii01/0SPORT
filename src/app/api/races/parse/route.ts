@@ -7,7 +7,9 @@ import {
 } from '@/lib/races/catalog';
 import {
   extractReadableTextFromHtml,
+  isHumanVerificationOrBlockedPage,
   parseRaceInfoWithGemini,
+  type RaceParseImageInput,
 } from '@/lib/races/parser';
 import { isSafePublicFetchUrl } from '@/lib/races/races';
 import {
@@ -25,14 +27,41 @@ import type { RaceCategory, RaceParseDraft } from '@/types';
 export const maxDuration = 30;
 export const preferredRegion = ['hnd1', 'sin1', 'iad1'];
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 3 * 1024 * 1024; // 支援最多 3 張壓縮簡章截圖供 AI 看圖辨識
 const MAX_FETCH_HTML_BYTES = 500 * 1024;
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 interface ParseRaceBody {
   url?: string;
   rawText?: string;
   raceNameHint?: string;
   forceRefresh?: boolean;
+  images?: Array<{ mimeType?: string; data?: string }>;
+}
+
+function sanitizeParseImages(raw: unknown): RaceParseImageInput[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RaceParseImageInput[] = [];
+  for (const item of raw.slice(0, 3)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as { mimeType?: unknown; data?: unknown };
+    const mimeType =
+      typeof obj.mimeType === 'string' ? obj.mimeType.trim().toLowerCase() : '';
+    const data = typeof obj.data === 'string' ? obj.data.trim() : '';
+    if (
+      !ALLOWED_IMAGE_MIMES.has(mimeType) ||
+      !data ||
+      data.length > 1_200_000 ||
+      !/^[A-Za-z0-9+/=]+$/.test(data)
+    ) {
+      continue;
+    }
+    out.push({
+      mimeType: mimeType as RaceParseImageInput['mimeType'],
+      data,
+    });
+  }
+  return out;
 }
 
 interface CatalogMatchRow {
@@ -104,10 +133,11 @@ export async function POST(request: Request) {
   const pastedText = clampString(parsed.data.rawText, 24000);
   const raceNameHint = clampString(parsed.data.raceNameHint, 80);
   const forceRefresh = Boolean(parsed.data.forceRefresh);
+  const parsedImages = sanitizeParseImages(parsed.data.images);
 
-  if (!rawUrl && !pastedText && !raceNameHint) {
+  if (!rawUrl && !pastedText && !raceNameHint && parsedImages.length === 0) {
     return NextResponse.json(
-      { error: '請貼上賽事官網網址，或直接貼上簡章重點文字' },
+      { error: '請貼上賽事官網網址、簡章文字，或上傳官網簡章截圖讓 AI 整理' },
       { status: 400 }
     );
   }
@@ -131,7 +161,7 @@ export async function POST(request: Request) {
   // 第一優先：在抓取外部網站與呼叫 Gemini AI 之前，先查共用賽事資料庫！
   // 若資料庫已有記載且未要求強制重抓，直接回傳資料庫標準內容（0 爬蟲、0 AI 額度）
   // =========================================================================
-  if (!forceRefresh) {
+  if (!forceRefresh && parsedImages.length === 0) {
     try {
       let cachedRow: CatalogMatchRow | null = null;
 
@@ -218,8 +248,9 @@ export async function POST(request: Request) {
 
   let fetchedText = '';
   let fetchWarning: string | undefined;
+  let needsManualInput = false;
 
-  if (safeUrl) {
+  if (safeUrl && parsedImages.length === 0) {
     try {
       const res = await fetch(safeUrl, {
         method: 'GET',
@@ -266,18 +297,28 @@ export async function POST(request: Request) {
           const html = new TextDecoder('utf-8', { fatal: false }).decode(
             combined
           );
-          fetchedText = extractReadableTextFromHtml(html);
+
+          if (isHumanVerificationOrBlockedPage(html, res.url)) {
+            needsManualInput = true;
+            fetchWarning =
+              '此報名網站設有「人機安全驗證」（例如伊貝特報名網），無法由系統直接自動抓取；請直接點下方「📸 上傳官網簡章截圖（最多 3 張）」讓 AI 看圖辨識，或複製簡章文字貼上！只要整理成功一次，系統就會存入共用賽事資料庫，之後免再重抓。';
+          } else {
+            fetchedText = extractReadableTextFromHtml(html);
+          }
         } else {
+          needsManualInput = true;
           fetchWarning =
-            '此網址為檔案或圖片格式，建議直接複製簡章文字貼到下方讓 AI 整理。';
+            '此網址為檔案或圖片格式，建議直接上傳截圖或複製簡章文字讓 AI 整理。';
         }
       } else {
+        needsManualInput = true;
         fetchWarning =
-          '該賽事官網有防爬蟲或需動態載入，建議直接全選複製網頁簡章文字貼在下方欄位！';
+          '該賽事官網設有防護或需動態載入，建議直接上傳官網簡章截圖（最多 3 張）或複製簡章文字貼在下方讓 AI 整理！';
       }
     } catch {
+      needsManualInput = true;
       fetchWarning =
-        '暫時無法直接讀取該官網內容，建議把簡章文字複製貼在下方欄位，AI 立刻為您整理！';
+        '暫時無法直接讀取該官網內容，建議直接上傳官網簡章截圖或複製文字貼在下方，AI 立刻為您整理！';
     }
   }
 
@@ -288,12 +329,13 @@ export async function POST(request: Request) {
     .filter(Boolean)
     .join('\n\n');
 
-  if (combinedText.trim().length < 15) {
+  if (combinedText.trim().length < 15 && parsedImages.length === 0) {
     return NextResponse.json(
       {
         error:
           fetchWarning ||
-          '無法從此網址擷取足夠文字（可能是純圖片或動態網頁），請直接複製官網簡章文字貼到下方讓 AI 整理！',
+          '無法從此網址擷取足夠文字（可能是人機驗證、純圖片或動態網頁），請上傳官網簡章截圖或貼上簡章文字讓 AI 整理！',
+        needsManualInput: true,
       },
       { status: 422 }
     );
@@ -302,6 +344,7 @@ export async function POST(request: Request) {
   const { draft, source } = await parseRaceInfoWithGemini({
     rawText: combinedText,
     officialUrl: safeUrl,
+    images: parsedImages,
   });
 
   // =========================================================================
@@ -362,6 +405,7 @@ export async function POST(request: Request) {
     savedToCatalog,
     catalogId,
     draft,
-    warning: pastedText ? undefined : fetchWarning,
+    needsManualInput,
+    warning: pastedText || parsedImages.length > 0 ? undefined : fetchWarning,
   });
 }
