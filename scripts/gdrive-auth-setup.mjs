@@ -74,7 +74,7 @@ async function main() {
         server.close();
         resolve(authCode);
       });
-      server.listen(PORT, '127.0.0.1');
+      server.listen(PORT);
       server.on('error', reject);
     });
 
