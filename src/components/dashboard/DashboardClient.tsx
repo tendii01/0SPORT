@@ -39,6 +39,7 @@ import { FriendsSummaryCard } from '@/components/social/FriendsSummaryCard';
 import { RaceCenterPanel } from '@/components/races/RaceCenterPanel';
 import { RacesSummaryCard } from '@/components/races/RacesSummaryCard';
 import { SocialShareStudioModal } from '@/components/share/SocialShareStudioModal';
+import { YogaJournalPanel } from '@/components/yoga/YogaJournalPanel';
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection';
 import { getPersonaConfig } from '@/config/personas';
 import {
@@ -104,9 +105,9 @@ export function DashboardClient({
   const [trendsSubTab, setTrendsSubTab] = useState<'analytics' | 'academy'>(
     'analytics'
   );
-  const [workoutsSubTab, setWorkoutsSubTab] = useState<'logs' | 'races'>(
-    'logs'
-  );
+  const [workoutsSubTab, setWorkoutsSubTab] = useState<
+    'logs' | 'races' | 'yoga'
+  >(initialProfile.personaId === 'yoga_mindful' ? 'yoga' : 'logs');
   const [racesInitialSubTab, setRacesInitialSubTab] = useState<
     'upcoming' | 'completed'
   >('upcoming');
@@ -863,35 +864,49 @@ export function DashboardClient({
 
       {activeTab === 'workouts' && (
         <div className="px-5 py-5 space-y-4">
-          {/* 運動紀錄 / 賽事與百馬 雙分頁切換器 */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
+          {/* 運動紀錄 / 賽事與百馬 / 瑜珈私密相簿 三分頁切換器（全族群皆可使用） */}
+          <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
             <button
               type="button"
               onClick={() => setWorkoutsSubTab('logs')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+              className={`flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-bold transition ${
                 workoutsSubTab === 'logs'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Activity className="w-4 h-4 shrink-0" />
+              <Activity className="w-3.5 h-3.5 shrink-0" />
               <span>運動紀錄</span>
             </button>
             <button
               type="button"
               onClick={() => setWorkoutsSubTab('races')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+              className={`flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-bold transition ${
                 workoutsSubTab === 'races'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>賽事與百馬</span>
+              <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>賽事百馬</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkoutsSubTab('yoga')}
+              className={`flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-bold transition ${
+                workoutsSubTab === 'yoga'
+                  ? 'bg-white text-rose-700 shadow-sm'
+                  : 'text-slate-600 hover:text-rose-700'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>瑜珈私密</span>
             </button>
           </div>
 
-          {workoutsSubTab === 'races' ? (
+          {workoutsSubTab === 'yoga' ? (
+            <YogaJournalPanel isGuest={isGuest} />
+          ) : workoutsSubTab === 'races' ? (
             <RaceCenterPanel
               key={racesInitialSubTab}
               isGuest={isGuest}

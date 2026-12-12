@@ -590,3 +590,56 @@ export interface RaceCatalogEntry {
   usageCount: number;
   updatedAt: string;
 }
+
+export type YogaJournalStyle =
+  | 'vinyasa'
+  | 'yin'
+  | 'hatha'
+  | 'restorative'
+  | 'aerial'
+  | 'pilates'
+  | 'stretch'
+  | 'self_practice'
+  | 'other';
+
+export type YogaTimeSlot = 'morning' | 'noon' | 'evening' | 'bedtime';
+
+export interface YogaPrivateMediaItem {
+  id: string;
+  driveFileId: string;
+  kind: 'photo' | 'video';
+  fileName: string;
+  mimeType: string;
+  sizeBytes?: number;
+  caption?: string;
+}
+
+export interface YogaJournalEntry {
+  id: string;
+  userId: string;
+  practiceDate: string; // YYYY-MM-DD
+  timeSlot?: YogaTimeSlot | null;
+  durationMinutes: number;
+  style: YogaJournalStyle;
+  title: string;
+  locationOrTeacher?: string | null;
+  focusAreas: string[];
+  keyPoses?: string | null;
+  propsUsed: string[];
+  moodBefore?: string | null;
+  moodAfter?: string | null;
+  bodyAwareness?: string | null;
+  notes?: string | null;
+  mediaItems: YogaPrivateMediaItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface YogaJournalStats {
+  totalSessions: number;
+  totalHours: number;
+  breakthroughCount: number;
+  totalPhotos: number;
+  totalVideos: number;
+  topStyle: YogaJournalStyle | null;
+}
