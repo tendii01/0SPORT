@@ -164,17 +164,67 @@ export function WorkoutHistoryList({
     const nextPaths = (workout.photoPaths ?? []).filter(
       (p) => p !== pathToRemove
     );
+    const nextShared = (workout.sharedPhotoPaths ?? []).filter(
+      (p) => p !== pathToRemove
+    );
     setUploadingWorkoutId(workout.id);
     try {
       const res = await fetch('/api/workouts', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: workout.id, photoPaths: nextPaths }),
+        body: JSON.stringify({
+          id: workout.id,
+          photoPaths: nextPaths,
+          sharedPhotoPaths: nextShared,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.workout) {
         onWorkoutUpdated?.(data.workout as WorkoutLog);
       }
+    } finally {
+      setUploadingWorkoutId(null);
+    }
+  };
+
+  const handleTogglePhotoShare = async (
+    workout: WorkoutLog,
+    photoPath: string
+  ) => {
+    if (isGuest || uploadingWorkoutId) return;
+    const currentShared = workout.sharedPhotoPaths ?? [];
+    const willShare = !currentShared.includes(photoPath);
+    const nextShared = willShare
+      ? [...currentShared, photoPath]
+      : currentShared.filter((p) => p !== photoPath);
+
+    setUploadingWorkoutId(workout.id);
+    setUploadStatus((prev) => ({ ...prev, [workout.id]: '' }));
+    try {
+      const res = await fetch('/api/workouts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: workout.id,
+          sharedPhotoPaths: nextShared,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.workout) {
+        throw new Error(data.error || '更新照片分享設定失敗');
+      }
+      onWorkoutUpdated?.(data.workout as WorkoutLog);
+      setUploadStatus((prev) => ({
+        ...prev,
+        [workout.id]: willShare
+          ? '👥 已將該張照片設為分享給運動夥伴'
+          : '🔒 已將該張照片改回僅自己可見',
+      }));
+    } catch (err) {
+      setUploadStatus((prev) => ({
+        ...prev,
+        [workout.id]: err instanceof Error ? err.message : '更新失敗',
+      }));
     } finally {
       setUploadingWorkoutId(null);
     }
@@ -322,49 +372,73 @@ export function WorkoutHistoryList({
                   )}
                 </div>
 
-                {/* Workout Photos Grid */}
+                {/* Workout Photos Grid (Per-Photo Share Toggle) */}
                 {photoUrls.length > 0 && (
-                  <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-                    {photoUrls.map((photo, idx) => (
-                      <div
-                        key={photo.path}
-                        className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setLightbox({
-                              url: photo.signedUrl,
-                              caption: `${w.workoutDate} ${getIntensityLabel(
-                                w.intensity,
-                                hideJargon
-                              )} — 照片 ${idx + 1}`,
-                            })
-                          }
-                          className="w-full h-full block"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={photo.signedUrl}
-                            alt={`${w.workoutDate} 運動照片 ${idx + 1}`}
-                            className="w-full h-full object-cover"
-                          />
-                        </button>
-                        {!isGuest && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              void handleRemoveSavedPhoto(w, photo.path)
-                            }
-                            className="absolute top-1 right-1 rounded-full bg-slate-900/75 text-white p-0.5"
-                            aria-label="移除照片"
+                  <div className="space-y-1.5 pt-0.5">
+                    <div className="grid grid-cols-3 gap-2">
+                      {photoUrls.map((photo, idx) => {
+                        const isShared = (w.sharedPhotoPaths ?? []).includes(
+                          photo.path
+                        );
+                        return (
+                          <div
+                            key={photo.path}
+                            className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white"
                           >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightbox({
+                                  url: photo.signedUrl,
+                                  caption: `${w.workoutDate} ${getIntensityLabel(
+                                    w.intensity,
+                                    hideJargon
+                                  )} — 照片 ${idx + 1}`,
+                                })
+                              }
+                              className="w-full h-full block"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={photo.signedUrl}
+                                alt={`${w.workoutDate} 運動照片 ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                            {!isGuest && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    void handleRemoveSavedPhoto(w, photo.path)
+                                  }
+                                  className="absolute top-1 right-1 rounded-full bg-slate-900/75 text-white p-0.5"
+                                  aria-label="移除照片"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    void handleTogglePhotoShare(w, photo.path)
+                                  }
+                                  className={`absolute bottom-0 inset-x-0 py-1 text-[11px] font-bold text-center transition disabled:opacity-60 ${
+                                    isShared
+                                      ? 'bg-emerald-600/95 text-white'
+                                      : 'bg-slate-900/75 text-slate-100'
+                                  }`}
+                                  title="點擊個別切換是否分享給運動夥伴"
+                                >
+                                  {isShared ? '👥 已分享' : '🔒 僅自己'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 

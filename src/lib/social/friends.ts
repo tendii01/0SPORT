@@ -145,3 +145,41 @@ export function isValidUuid(value: unknown): value is string {
     value.trim()
   );
 }
+
+/**
+ * 淨化使用者自訂的運動夥伴排序 ID 陣列（去重、驗證 UUID、上限 200 人）
+ */
+export function sanitizeFriendOrder(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (!isValidUuid(item) || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+/**
+ * 依據使用者自訂的 friendOrder 排序夥伴名單：
+ * - 有在自訂名單內者照指定順序排在前段
+ * - 尚未排序過的新夥伴依加入時間由先到後（最先加入不會掉到最下面）接續排列
+ */
+export function sortFriendsByCustomOrder<
+  T extends { friendId: string; connectedAt?: string }
+>(friends: T[], customOrder: string[]): T[] {
+  if (friends.length <= 1) return [...friends];
+  const rankMap = new Map<string, number>();
+  customOrder.forEach((id, idx) => rankMap.set(id, idx));
+
+  return [...friends].sort((a, b) => {
+    const rankA = rankMap.get(a.friendId);
+    const rankB = rankMap.get(b.friendId);
+    if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+    if (rankA !== undefined) return -1;
+    if (rankB !== undefined) return 1;
+    return (a.connectedAt || '').localeCompare(b.connectedAt || '');
+  });
+}

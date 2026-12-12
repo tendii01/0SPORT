@@ -8,8 +8,10 @@ import {
   getStatusLightMeta,
   getTaipeiTodayDateString,
   isValidUuid,
+  sanitizeFriendOrder,
   sanitizeInviteCode,
   sanitizeSocialPrivacy,
+  sortFriendsByCustomOrder,
 } from './friends.ts';
 import {
   DAILY_CHEER_POOL,
@@ -109,4 +111,30 @@ test('getDailyCheerMessage never repeats within a full 31-day month for any pair
   }
 
   assert.equal(seenLines.size, 31);
+});
+
+test('sanitizeFriendOrder and sortFriendsByCustomOrder preserve custom ranking and earliest-first fallback', () => {
+  const idA = '11111111-1111-4111-8111-111111111111';
+  const idB = '22222222-2222-4222-8222-222222222222';
+  const idC = '33333333-3333-4333-8333-333333333333';
+
+  assert.deepEqual(sanitizeFriendOrder([idB, 'bad', idB, idA]), [idB, idA]);
+
+  const list = [
+    { friendId: idC, connectedAt: '2026-12-03T00:00:00Z' },
+    { friendId: idA, connectedAt: '2026-12-01T00:00:00Z' },
+    { friendId: idB, connectedAt: '2026-12-02T00:00:00Z' },
+  ];
+
+  // Without custom order: earliest connected stays at top (A -> B -> C)
+  assert.deepEqual(
+    sortFriendsByCustomOrder(list, []).map((x) => x.friendId),
+    [idA, idB, idC]
+  );
+
+  // With custom order [C, A]: C first, A second, unordered B last
+  assert.deepEqual(
+    sortFriendsByCustomOrder(list, [idC, idA]).map((x) => x.friendId),
+    [idC, idA, idB]
+  );
 });

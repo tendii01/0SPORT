@@ -52,11 +52,13 @@ interface WorkoutPayload {
   avgHeartRate?: number | null;
   notes?: string;
   photoPaths?: unknown;
+  sharedPhotoPaths?: unknown;
 }
 
 interface PatchWorkoutPhotosPayload {
   id?: string;
   photoPaths?: unknown;
+  sharedPhotoPaths?: unknown;
 }
 
 async function resolveWorkoutPhotoUrlMap(
@@ -138,6 +140,12 @@ function mapRowToWorkout(
   const photoPaths = Array.isArray(row.photo_paths)
     ? row.photo_paths.filter((p): p is string => typeof p === 'string')
     : [];
+  const pathSet = new Set(photoPaths);
+  const sharedPhotoPaths = Array.isArray(row.shared_photo_paths)
+    ? row.shared_photo_paths.filter(
+        (p): p is string => typeof p === 'string' && pathSet.has(p)
+      )
+    : [];
   const photoUrls: RaceMediaItem[] = signedUrlMap
     ? photoPaths
         .map((path) => ({
@@ -172,6 +180,7 @@ function mapRowToWorkout(
       row.strava_activity_id ? String(row.strava_activity_id) : null,
     notes: row.notes ? String(row.notes) : undefined,
     photoPaths,
+    sharedPhotoPaths,
     photoUrls,
   };
 }
@@ -321,6 +330,13 @@ export async function POST(request: Request) {
         .filter((p): p is string => Boolean(p))
         .slice(0, MAX_WORKOUT_PHOTOS)
     : [];
+  const safePhotoSet = new Set(safePhotoPaths);
+  const safeSharedPhotoPaths = Array.isArray(body.sharedPhotoPaths)
+    ? body.sharedPhotoPaths
+        .map((p) => sanitizeOwnedRaceMediaPath(p, user.id))
+        .filter((p): p is string => typeof p === 'string' && safePhotoSet.has(p))
+        .slice(0, MAX_WORKOUT_PHOTOS)
+    : [];
 
   const insertPayload: Record<string, unknown> = {
     user_id: user.id,
@@ -334,6 +350,7 @@ export async function POST(request: Request) {
     avg_heart_rate: safeHr,
     notes: clampString(body.notes, 500),
     photo_paths: safePhotoPaths,
+    shared_photo_paths: safeSharedPhotoPaths,
   };
 
   let { data, error } = await supabase
@@ -342,16 +359,27 @@ export async function POST(request: Request) {
     .select('*')
     .single();
 
-  // 若資料庫尚未套用 v9 升級（無 photo_paths 欄位），降級略過該欄位確保日常紀錄不中斷
+  // 若資料庫尚未套用 v10 或 v9 升級，優雅降級確保日常紀錄不中斷
   if (error && error.code === '42703') {
-    delete insertPayload.photo_paths;
-    const retry = await supabase
+    delete insertPayload.shared_photo_paths;
+    const retryV9 = await supabase
       .from('workout_logs')
       .insert(insertPayload)
       .select('*')
       .single();
-    data = retry.data;
-    error = retry.error;
+    if (retryV9.error && retryV9.error.code === '42703') {
+      delete insertPayload.photo_paths;
+      const retryBase = await supabase
+        .from('workout_logs')
+        .insert(insertPayload)
+        .select('*')
+        .single();
+      data = retryBase.data;
+      error = retryBase.error;
+    } else {
+      data = retryV9.data;
+      error = retryV9.error;
+    }
   }
 
   if (error || !data) {
@@ -418,30 +446,56 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: '無效的運動紀錄編號' }, { status: 400 });
   }
 
-  const nextPhotoPaths = Array.isArray(parsedBody.data.photoPaths)
-    ? parsedBody.data.photoPaths
-        .map((p) => sanitizeOwnedRaceMediaPath(p, user.id))
-        .filter((p): p is string => Boolean(p))
-        .slice(0, MAX_WORKOUT_PHOTOS)
-    : [];
-
   const { data: prevRow, error: prevErr } = await supabase
     .from('workout_logs')
-    .select('photo_paths')
+    .select('photo_paths, shared_photo_paths')
     .eq('id', id)
     .eq('user_id', user.id)
     .maybeSingle();
 
   if (prevErr && prevErr.code === '42703') {
     return NextResponse.json(
-      { error: '每日照片欄位尚未升級，請先在 Supabase 執行 migration_v9_workout_photos.sql' },
+      { error: '每日照片分享欄位尚未升級，請先在 Supabase 執行 migration_v10 SQL 腳本' },
       { status: 503 }
     );
   }
 
+  const prevPaths = Array.isArray(prevRow?.photo_paths)
+    ? prevRow.photo_paths.filter((p): p is string => typeof p === 'string')
+    : [];
+  const prevSharedPaths = Array.isArray(prevRow?.shared_photo_paths)
+    ? prevRow.shared_photo_paths.filter((p): p is string => typeof p === 'string')
+    : [];
+
+  const nextPhotoPaths =
+    parsedBody.data.photoPaths !== undefined
+      ? Array.isArray(parsedBody.data.photoPaths)
+        ? parsedBody.data.photoPaths
+            .map((p) => sanitizeOwnedRaceMediaPath(p, user.id))
+            .filter((p): p is string => Boolean(p))
+            .slice(0, MAX_WORKOUT_PHOTOS)
+        : []
+      : prevPaths;
+
+  const nextPhotoSet = new Set(nextPhotoPaths);
+  const nextSharedPaths =
+    parsedBody.data.sharedPhotoPaths !== undefined
+      ? Array.isArray(parsedBody.data.sharedPhotoPaths)
+        ? parsedBody.data.sharedPhotoPaths
+            .map((p) => sanitizeOwnedRaceMediaPath(p, user.id))
+            .filter(
+              (p): p is string => typeof p === 'string' && nextPhotoSet.has(p)
+            )
+            .slice(0, MAX_WORKOUT_PHOTOS)
+        : []
+      : prevSharedPaths.filter((p) => nextPhotoSet.has(p));
+
   const { data, error } = await supabase
     .from('workout_logs')
-    .update({ photo_paths: nextPhotoPaths })
+    .update({
+      photo_paths: nextPhotoPaths,
+      shared_photo_paths: nextSharedPaths,
+    })
     .eq('id', id)
     .eq('user_id', user.id)
     .select('*')
@@ -450,7 +504,7 @@ export async function PATCH(request: Request) {
   if (error || !data) {
     if (error?.code === '42703') {
       return NextResponse.json(
-        { error: '每日照片欄位尚未升級，請先在 Supabase 執行 migration_v9_workout_photos.sql' },
+        { error: '每日照片分享欄位尚未升級，請先在 Supabase 執行 migration_v10 SQL 腳本' },
         { status: 503 }
       );
     }
@@ -461,9 +515,6 @@ export async function PATCH(request: Request) {
   }
 
   // 自動清理被移除的 Google Drive / Supabase 舊照片
-  const prevPaths = Array.isArray(prevRow?.photo_paths)
-    ? prevRow.photo_paths.filter((p): p is string => typeof p === 'string')
-    : [];
   const keptSet = new Set(nextPhotoPaths);
   const removedPaths = prevPaths.filter((p) => !keptSet.has(p));
   if (removedPaths.length > 0) {

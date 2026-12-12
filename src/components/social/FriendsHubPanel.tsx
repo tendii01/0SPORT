@@ -2,8 +2,13 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ArrowUpToLine,
   Award,
   CalendarPlus,
+  Camera,
   Check,
   ChevronDown,
   ChevronUp,
@@ -75,6 +80,7 @@ interface FriendsHubPanelProps {
     cheerMessage?: { emoji: string; title: string; message: string };
   } | void>;
   onRemoveFriend: (friendId: string) => Promise<void>;
+  onReorderFriends?: (nextFriends: FriendActivityItem[]) => Promise<void>;
   onJoinFriendRace?: (race: FriendUpcomingRace) => Promise<void>;
 }
 
@@ -128,6 +134,7 @@ export function FriendsHubPanel({
   onAcceptInviteCode,
   onToggleCheer,
   onRemoveFriend,
+  onReorderFriends,
   onJoinFriendRace,
 }: FriendsHubPanelProps) {
   const [copiedType, setCopiedType] = useState<'link' | 'code' | null>(null);
@@ -144,6 +151,9 @@ export function FriendsHubPanel({
   >(null);
   const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
   const [cheeringId, setCheeringId] = useState<string | null>(null);
+  const [sortingFriends, setSortingFriends] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
   const [sentCheerBanner, setSentCheerBanner] = useState<{
     friendName: string;
     emoji: string;
@@ -324,6 +334,46 @@ export function FriendsHubPanel({
     } finally {
       setSavingPrivacyKey(null);
     }
+  };
+
+  const handleApplyFriendOrder = async (
+    nextList: FriendActivityItem[],
+    toastMsg: string
+  ) => {
+    if (!onReorderFriends || savingOrder) return;
+    setSavingOrder(true);
+    setOrderNotice(null);
+    try {
+      await onReorderFriends(nextList);
+      setOrderNotice(toastMsg);
+    } catch (err) {
+      setOrderNotice(
+        err instanceof Error ? err.message : '儲存排序失敗，請稍後再試'
+      );
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const handleMoveFriend = (index: number, direction: 'top' | 'up' | 'down') => {
+    if (index < 0 || index >= friends.length) return;
+    const next = [...friends];
+    const [target] = next.splice(index, 1);
+    if (direction === 'top') {
+      next.unshift(target);
+    } else if (direction === 'up' && index > 0) {
+      next.splice(index - 1, 0, target);
+    } else if (direction === 'down' && index < friends.length - 1) {
+      next.splice(index + 1, 0, target);
+    } else {
+      return;
+    }
+    void handleApplyFriendOrder(
+      next,
+      direction === 'top'
+        ? `已將「${target.fullName}」置頂並儲存排序`
+        : '已更新夥伴順序並自動儲存'
+    );
   };
 
   const handleCheerClick = async (friendId: string) => {
@@ -681,12 +731,81 @@ export function FriendsHubPanel({
 
           {/* Friends Activity Feed */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-slate-900">夥伴近期動態</h4>
-              <span className="text-xs text-slate-500">
-                每日可互相擊掌加油 1 次
-              </span>
+              <div className="flex items-center gap-2">
+                {friends.length > 1 && onReorderFriends ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSortingFriends((prev) => !prev);
+                      setOrderNotice(null);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold border transition ${
+                      sortingFriends
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    <span>{sortingFriends ? '完成排序' : '調整排序'}</span>
+                  </button>
+                ) : (
+                  <span className="text-xs text-slate-500">
+                    每日可互相擊掌加油 1 次
+                  </span>
+                )}
+              </div>
             </div>
+
+            {sortingFriends && friends.length > 1 && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-semibold text-slate-700">
+                    點卡片上方「置頂／↑／↓」自由排名：
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={savingOrder}
+                      onClick={() => {
+                        const oldestFirst = [...friends].sort((a, b) =>
+                          (a.connectedAt || '').localeCompare(b.connectedAt || '')
+                        );
+                        void handleApplyFriendOrder(
+                          oldestFirst,
+                          '已改為「最先加入在前」並儲存'
+                        );
+                      }}
+                      className="rounded-lg bg-white border border-slate-300 hover:bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700 disabled:opacity-60"
+                    >
+                      最先加入在前
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingOrder}
+                      onClick={() => {
+                        const newestFirst = [...friends].sort((a, b) =>
+                          (b.connectedAt || '').localeCompare(a.connectedAt || '')
+                        );
+                        void handleApplyFriendOrder(
+                          newestFirst,
+                          '已改為「最新加入在前」並儲存'
+                        );
+                      }}
+                      className="rounded-lg bg-white border border-slate-300 hover:bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700 disabled:opacity-60"
+                    >
+                      最新加入在前
+                    </button>
+                  </div>
+                </div>
+                {orderNotice && (
+                  <p className="text-xs font-semibold text-emerald-700">
+                    {orderNotice}
+                  </p>
+                )}
+              </div>
+            )}
 
             {loading ? (
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 flex items-center justify-center gap-2 text-xs text-slate-500">
@@ -705,7 +824,7 @@ export function FriendsHubPanel({
               </div>
             ) : (
               <div className="space-y-3">
-                {friends.map((friend) => {
+                {friends.map((friend, friendIdx) => {
                   const fPersona = getPersonaConfig(friend.personaId);
                   const statusMeta = friend.privacy.shareStatusLight
                     ? getStatusLightMeta(friend.statusLight)
@@ -725,6 +844,49 @@ export function FriendsHubPanel({
                       key={friend.friendId}
                       className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3"
                     >
+                      {/* Reorder Bar (shown when sortingFriends is active) */}
+                      {sortingFriends && friends.length > 1 && (
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                          <span className="inline-flex items-center rounded-full bg-slate-900 text-white px-2.5 py-0.5 text-xs font-bold">
+                            第 {friendIdx + 1} 位
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={savingOrder || friendIdx === 0}
+                              onClick={() => handleMoveFriend(friendIdx, 'top')}
+                              className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 px-2 py-1 text-xs font-bold text-slate-800"
+                              title="移到最上方"
+                            >
+                              <ArrowUpToLine className="w-3.5 h-3.5" />
+                              <span>置頂</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingOrder || friendIdx === 0}
+                              onClick={() => handleMoveFriend(friendIdx, 'up')}
+                              className="inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 p-1.5 text-slate-800"
+                              aria-label="往上移一位"
+                              title="往上移一位"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                savingOrder || friendIdx === friends.length - 1
+                              }
+                              onClick={() => handleMoveFriend(friendIdx, 'down')}
+                              className="inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 p-1.5 text-slate-800"
+                              aria-label="往下移一位"
+                              title="往下移一位"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Top Row: Avatar + Name + Persona + Cheer Button */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -826,6 +988,48 @@ export function FriendsHubPanel({
                               最近還沒有運動紀錄，幫他點個加油鼓勵出發吧！
                             </p>
                           )}
+
+                          {friend.recentSharedWorkoutPhotos &&
+                            friend.recentSharedWorkoutPhotos.length > 0 && (
+                              <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+                                <p className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
+                                  <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>
+                                    分享的運動日常照片（
+                                    {friend.recentSharedWorkoutPhotos.length} 張）
+                                  </span>
+                                </p>
+                                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                                  {friend.recentSharedWorkoutPhotos.map(
+                                    (photo, idx) => (
+                                      <button
+                                        key={`${photo.path}-${idx}`}
+                                        type="button"
+                                        onClick={() =>
+                                          setLightboxImage({
+                                            url: photo.signedUrl,
+                                            caption: `${friend.fullName}・${formatShortDate(
+                                              photo.workoutDate
+                                            )} ${getIntensityLabel(
+                                              photo.intensity,
+                                              true
+                                            )}`,
+                                          })
+                                        }
+                                        className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={photo.signedUrl}
+                                          alt={`${friend.fullName} 運動照片 ${idx + 1}`}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+                            )}
                         </div>
                       )}
 

@@ -2,15 +2,22 @@ import { NextResponse } from 'next/server';
 import {
   checkRateLimit,
   checkSameOrigin,
+  parseJsonWithLimit,
 } from '@/lib/security/guard';
+import { getDailyCheerMessage } from '@/lib/social/cheer-messages';
 import {
   DEFAULT_SOCIAL_PRIVACY,
   generateFallbackInviteCode,
   getTaipeiTodayDateString,
   isValidUuid,
+  sanitizeFriendOrder,
   sanitizeSocialPrivacy,
+  sortFriendsByCustomOrder,
 } from '@/lib/social/friends';
-import { getDailyCheerMessage } from '@/lib/social/cheer-messages';
+import {
+  createSignedDriveProxyUrl,
+  isGoogleDriveMediaPath,
+} from '@/lib/storage/google-drive';
 import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
@@ -18,8 +25,23 @@ import {
 import type {
   FriendActivityItem,
   FriendCheerReceived,
+  FriendSharedWorkoutPhoto,
   FriendsFeedResponse,
+  WorkoutIntensity,
 } from '@/types';
+
+const RACE_MEDIA_BUCKET = 'race-media';
+const SIGNED_URL_TTL_SECONDS = 3600;
+
+interface RawSharedWorkoutPhoto {
+  path?: string;
+  workoutDate?: string;
+  intensity?: WorkoutIntensity;
+}
+
+interface RawFriendFeedItem extends Omit<FriendActivityItem, 'recentSharedWorkoutPhotos'> {
+  recentSharedWorkoutPhotos?: RawSharedWorkoutPhoto[];
+}
 
 export async function GET() {
   if (!isServerSupabaseConfigured()) {
@@ -46,11 +68,32 @@ export async function GET() {
     );
   }
 
-  const { data: profileRow, error: profileErr } = await supabase
+  // 同時嘗試讀取 friend_order；若資料庫尚未執行 v10 升級則優雅降級只查 invite_code 與 social_privacy
+  let profileRow: {
+    invite_code?: string | null;
+    social_privacy?: unknown;
+    friend_order?: unknown;
+  } | null = null;
+  let profileErr: { code?: string; message?: string } | null = null;
+
+  const fullProfileRes = await supabase
     .from('profiles')
-    .select('invite_code, social_privacy')
+    .select('invite_code, social_privacy, friend_order')
     .eq('id', user.id)
     .maybeSingle();
+
+  if (fullProfileRes.error && fullProfileRes.error.code === '42703') {
+    const basicProfileRes = await supabase
+      .from('profiles')
+      .select('invite_code, social_privacy')
+      .eq('id', user.id)
+      .maybeSingle();
+    profileRow = basicProfileRes.data;
+    profileErr = basicProfileRes.error;
+  } else {
+    profileRow = fullProfileRes.data;
+    profileErr = fullProfileRes.error;
+  }
 
   // 若資料庫尚未升級新增 invite_code / social_privacy 欄位，優雅回傳 schemaReady: false
   if (profileErr && profileErr.code === '42703') {
@@ -92,6 +135,7 @@ export async function GET() {
   }
 
   const privacy = sanitizeSocialPrivacy(profileRow?.social_privacy);
+  const customFriendOrder = sanitizeFriendOrder(profileRow?.friend_order);
   const taipeiToday = getTaipeiTodayDateString();
 
   const { data: feedData, error: feedErr } = await supabase.rpc(
@@ -100,7 +144,6 @@ export async function GET() {
   );
 
   if (feedErr) {
-    // 函式尚未建立（尚未套用 v3 升級腳本）
     if (feedErr.code === '42883' || feedErr.code === 'PGRST202') {
       const fallback: FriendsFeedResponse = {
         inviteCode,
@@ -119,9 +162,77 @@ export async function GET() {
   }
 
   const parsedFeed = (feedData ?? {}) as {
-    friends?: FriendActivityItem[];
+    friends?: RawFriendFeedItem[];
     receivedCheersToday?: FriendCheerReceived[];
   };
+
+  const rawFriends = Array.isArray(parsedFeed.friends) ? parsedFeed.friends : [];
+
+  // 為每位夥伴已勾選分享的每日運動照片批次簽發短期預覽網址（相容 Google Drive HMAC 代理與舊 Supabase Storage）
+  const signedPhotoMap = new Map<string, string>();
+  const supabasePhotoPaths = new Set<string>();
+
+  for (const friend of rawFriends) {
+    if (!Array.isArray(friend.recentSharedWorkoutPhotos)) continue;
+    for (const item of friend.recentSharedWorkoutPhotos) {
+      const p = typeof item.path === 'string' ? item.path.trim() : '';
+      if (!p) continue;
+      if (isGoogleDriveMediaPath(p)) {
+        const proxyUrl = createSignedDriveProxyUrl({
+          path: p,
+          viewerId: user.id,
+          ttlSeconds: SIGNED_URL_TTL_SECONDS,
+        });
+        if (proxyUrl) signedPhotoMap.set(p, proxyUrl);
+      } else {
+        supabasePhotoPaths.add(p);
+      }
+    }
+  }
+
+  if (supabasePhotoPaths.size > 0) {
+    const { data: signedList } = await supabase.storage
+      .from(RACE_MEDIA_BUCKET)
+      .createSignedUrls(Array.from(supabasePhotoPaths), SIGNED_URL_TTL_SECONDS);
+    if (Array.isArray(signedList)) {
+      for (const item of signedList) {
+        if (item.path && item.signedUrl) {
+          signedPhotoMap.set(item.path, item.signedUrl);
+        }
+      }
+    }
+  }
+
+  const hydratedFriends: FriendActivityItem[] = rawFriends.map((f) => {
+    const sharedPhotos: FriendSharedWorkoutPhoto[] = Array.isArray(
+      f.recentSharedWorkoutPhotos
+    )
+      ? f.recentSharedWorkoutPhotos
+          .map((item) => {
+            const p = typeof item.path === 'string' ? item.path.trim() : '';
+            const signedUrl = signedPhotoMap.get(p) ?? '';
+            if (!p || !signedUrl) return null;
+            return {
+              path: p,
+              signedUrl,
+              workoutDate: String(item.workoutDate ?? '').slice(0, 10),
+              intensity: (item.intensity || 'easy') as WorkoutIntensity,
+            };
+          })
+          .filter((x): x is FriendSharedWorkoutPhoto => Boolean(x))
+      : [];
+
+    return {
+      ...f,
+      recentSharedWorkoutPhotos: sharedPhotos,
+    };
+  });
+
+  // 依據使用者自訂排序（未排過者預設最先加入在前，不會被擠到最下面）
+  const sortedFriends = sortFriendsByCustomOrder(
+    hydratedFriends,
+    customFriendOrder
+  );
 
   const rawCheers = Array.isArray(parsedFeed.receivedCheersToday)
     ? parsedFeed.receivedCheersToday
@@ -145,12 +256,76 @@ export async function GET() {
   const payload: FriendsFeedResponse = {
     inviteCode,
     privacy,
-    friends: Array.isArray(parsedFeed.friends) ? parsedFeed.friends : [],
+    friends: sortedFriends,
     receivedCheersToday: enrichedCheers,
     schemaReady: true,
   };
 
   return NextResponse.json(payload);
+}
+
+/**
+ * 儲存使用者自訂的運動夥伴排序順序（跨裝置同步）
+ */
+export async function PATCH(request: Request) {
+  const originCheck = checkSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+  }
+
+  if (!isServerSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: '尚未設定帳號與資料同步環境' },
+      { status: 400 }
+    );
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: '請先登入帳號' }, { status: 401 });
+  }
+
+  const rate = checkRateLimit(`friends:order:${user.id}`, 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: '調整排序過於頻繁，請稍候再試' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+    );
+  }
+
+  const parsed = await parseJsonWithLimit<{ friendOrder?: unknown }>(
+    request,
+    16 * 1024
+  );
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
+  const friendOrder = sanitizeFriendOrder(parsed.data.friendOrder);
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ friend_order: friendOrder })
+    .eq('id', user.id);
+
+  if (error) {
+    if (error.code === '42703') {
+      return NextResponse.json(
+        { error: '夥伴排序欄位尚未升級，請先執行 migration_v10 SQL 腳本' },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json(
+      { error: '儲存夥伴排序失敗，請稍後再試' },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, friendOrder });
 }
 
 export async function DELETE(request: Request) {

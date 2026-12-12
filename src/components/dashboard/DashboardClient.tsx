@@ -524,6 +524,28 @@ export function DashboardClient({
     }
   };
 
+  const handleReorderFriends = async (nextFriends: FriendActivityItem[]) => {
+    const prev = friends;
+    setFriends(nextFriends);
+    try {
+      const res = await fetch('/api/friends', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          friendOrder: nextFriends.map((f) => f.friendId),
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setFriends(prev);
+        throw new Error(data.error || '儲存夥伴排序失敗');
+      }
+    } catch (err) {
+      setFriends(prev);
+      throw err;
+    }
+  };
+
   const handleOpenRaces = (subTab: 'upcoming' | 'completed') => {
     setRacesInitialSubTab(subTab);
     setWorkoutsSubTab('races');
@@ -1229,6 +1251,7 @@ export function DashboardClient({
               onAcceptInviteCode={handleAcceptInviteCode}
               onToggleCheer={handleToggleCheer}
               onRemoveFriend={handleRemoveFriend}
+              onReorderFriends={handleReorderFriends}
               onJoinFriendRace={handleJoinFriendRace}
             />
           </CollapsibleSection>

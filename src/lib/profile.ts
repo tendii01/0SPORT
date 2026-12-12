@@ -197,6 +197,12 @@ export async function getServerDashboardData(
     const photoPaths: string[] = Array.isArray(row.photo_paths)
       ? row.photo_paths.filter((p: unknown): p is string => typeof p === 'string')
       : [];
+    const pathSet = new Set(photoPaths);
+    const sharedPhotoPaths: string[] = Array.isArray(row.shared_photo_paths)
+      ? row.shared_photo_paths.filter(
+          (p: unknown): p is string => typeof p === 'string' && pathSet.has(p)
+        )
+      : [];
     const photoUrls: RaceMediaItem[] = photoPaths
       .map((path: string) => ({
         path,
@@ -228,6 +234,7 @@ export async function getServerDashboardData(
       stravaActivityId: row.strava_activity_id ?? null,
       notes: row.notes ?? undefined,
       photoPaths,
+      sharedPhotoPaths,
       photoUrls,
     };
   });

@@ -226,9 +226,16 @@ export function WorkoutLogForm({
   const rpeInfo = getRpeDescription(rpe, isYoga);
   const MAX_WORKOUT_PHOTOS = 10;
   const [photos, setPhotos] = useState<RaceMediaItem[]>([]);
+  const [sharedPhotoPaths, setSharedPhotoPaths] = useState<string[]>([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const togglePendingPhotoShare = (path: string) => {
+    setSharedPhotoPaths((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
+    );
+  };
 
   const handleUploadWorkoutPhotos = async (files: File[]) => {
     if (isGuest || uploadingPhotos || files.length === 0) return;
@@ -299,6 +306,7 @@ export function WorkoutLogForm({
     const target = photos[idx];
     if (!target) return;
     setPhotos((prev) => prev.filter((_, i) => i !== idx));
+    setSharedPhotoPaths((prev) => prev.filter((p) => p !== target.path));
     void fetch(`/api/races/media?path=${encodeURIComponent(target.path)}`, {
       method: 'DELETE',
     });
@@ -357,6 +365,7 @@ export function WorkoutLogForm({
             avgHeartRate: newWorkout.avgHeartRate,
             notes: newWorkout.notes,
             photoPaths: photos.map((p) => p.path),
+            sharedPhotoPaths,
           }),
         });
 
@@ -370,6 +379,7 @@ export function WorkoutLogForm({
       setNotes('');
       setStepsInput('');
       setPhotos([]);
+      setSharedPhotoPaths([]);
       setPhotoNote(null);
       setSuccessMsg('已成功紀錄本次運動，儀表板與安全紅線已同步更新！');
     } catch (err) {
@@ -658,32 +668,67 @@ export function WorkoutLogForm({
           </div>
 
           <p className="text-xs text-slate-500 leading-relaxed">
-            照片將以 1920px 高清存入運動大師雲端硬碟，產生 Threads／臉書發文時 AI 會自動參考照片潤飾文字！
+            照片預設僅自己可見，點每張照片下方標籤可個別切換「分享給運動夥伴」；生成社群貼文時 AI 也會同步參考！
           </p>
 
           {photos.length > 0 && (
-            <div className="grid grid-cols-4 gap-1.5">
-              {photos.map((photo, idx) => (
-                <div
-                  key={photo.path}
-                  className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={photo.signedUrl}
-                    alt={`今日運動照片 ${idx + 1}`}
-                    className="w-full h-full object-cover"
-                  />
+            <div className="space-y-2">
+              {photos.length >= 2 && (
+                <div className="flex items-center justify-end gap-2 text-xs">
                   <button
                     type="button"
-                    onClick={() => handleRemovePendingPhoto(idx)}
-                    className="absolute top-1 right-1 rounded-full bg-slate-900/75 text-white p-0.5"
-                    aria-label="移除照片"
+                    onClick={() => setSharedPhotoPaths(photos.map((p) => p.path))}
+                    className="font-bold text-emerald-700 hover:underline"
                   >
-                    <X className="w-3 h-3" />
+                    全部設為分享
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setSharedPhotoPaths([])}
+                    className="font-semibold text-slate-600 hover:underline"
+                  >
+                    全部僅自己
                   </button>
                 </div>
-              ))}
+              )}
+              <div className="grid grid-cols-3 gap-2">
+                {photos.map((photo, idx) => {
+                  const isShared = sharedPhotoPaths.includes(photo.path);
+                  return (
+                    <div
+                      key={photo.path}
+                      className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.signedUrl}
+                        alt={`今日運動照片 ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePendingPhoto(idx)}
+                        className="absolute top-1 right-1 rounded-full bg-slate-900/75 text-white p-0.5"
+                        aria-label="移除照片"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePendingPhotoShare(photo.path)}
+                        className={`absolute bottom-0 inset-x-0 py-1 text-[11px] font-bold text-center transition ${
+                          isShared
+                            ? 'bg-emerald-600/95 text-white'
+                            : 'bg-slate-900/75 text-slate-100'
+                        }`}
+                      >
+                        {isShared ? '👥 分享夥伴' : '🔒 僅自己'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

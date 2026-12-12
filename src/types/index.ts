@@ -168,6 +168,7 @@ export interface WorkoutLog {
   stravaActivityId?: string | null;
   notes?: string;
   photoPaths?: string[];
+  sharedPhotoPaths?: string[];
   photoUrls?: RaceMediaItem[];
 }
 
@@ -454,6 +455,13 @@ export interface FriendSharedCompletedRace {
   photoUrls: RaceMediaItem[];
 }
 
+export interface FriendSharedWorkoutPhoto {
+  path: string;
+  signedUrl: string;
+  workoutDate: string;
+  intensity: WorkoutIntensity;
+}
+
 export interface FriendActivityItem {
   friendId: string;
   fullName: string;
@@ -465,6 +473,7 @@ export interface FriendActivityItem {
   weeklyMinutes: number | null;
   weeklyDistanceKm: number | null;
   latestWorkout: FriendLatestWorkout | null;
+  recentSharedWorkoutPhotos?: FriendSharedWorkoutPhoto[];
   statusLight: FriendStatusLight | null;
   raceStats: FriendRaceStats | null;
   sharedCompletedCount?: number;
