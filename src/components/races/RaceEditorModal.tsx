@@ -343,8 +343,8 @@ export function RaceEditorModal({
 
     try {
       const compressed = await compressRaceImage(file, {
-        maxDimension: 1600,
-        quality: 0.78,
+        maxDimension: 1920,
+        quality: 0.86,
       });
 
       const formData = new FormData();

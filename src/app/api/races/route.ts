@@ -28,6 +28,13 @@ import {
 } from '@/lib/security/guard';
 import { isValidUuid } from '@/lib/social/friends';
 import {
+  createSignedDriveProxyUrl,
+  deleteGoogleDriveFile,
+  isGoogleDriveMediaPath,
+  parseGoogleDriveMediaPath,
+  sanitizeOwnedRaceMediaPath,
+} from '@/lib/storage/google-drive';
+import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
@@ -100,13 +107,45 @@ function sanitizeOwnedStoragePath(
   raw: unknown,
   userId: string
 ): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 300) return null;
-  if (!trimmed.startsWith(`${userId}/`) || trimmed.includes('..')) {
-    return null;
+  return sanitizeOwnedRaceMediaPath(raw, userId);
+}
+
+async function resolveMediaSignedUrlMap(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  paths: string[],
+  viewerId: string
+): Promise<Map<string, string>> {
+  const signedMap = new Map<string, string>();
+  const supabasePaths: string[] = [];
+
+  for (const path of paths) {
+    if (isGoogleDriveMediaPath(path)) {
+      const proxyUrl = createSignedDriveProxyUrl({
+        path,
+        viewerId,
+        ttlSeconds: SIGNED_URL_TTL_SECONDS,
+      });
+      if (proxyUrl) signedMap.set(path, proxyUrl);
+    } else if (path) {
+      supabasePaths.push(path);
+    }
   }
-  return trimmed;
+
+  if (supabasePaths.length > 0) {
+    const { data: signedList } = await supabase.storage
+      .from(RACE_MEDIA_BUCKET)
+      .createSignedUrls(supabasePaths, SIGNED_URL_TTL_SECONDS);
+
+    if (Array.isArray(signedList)) {
+      for (const item of signedList) {
+        if (item.path && item.signedUrl) {
+          signedMap.set(item.path, item.signedUrl);
+        }
+      }
+    }
+  }
+
+  return signedMap;
 }
 
 function mapRowToRaceEvent(
@@ -294,21 +333,12 @@ export async function GET() {
     }
   }
 
-  const signedUrlMap = new Map<string, string>();
   const pathList = Array.from(allPaths);
-  if (pathList.length > 0) {
-    const { data: signedList } = await supabase.storage
-      .from(RACE_MEDIA_BUCKET)
-      .createSignedUrls(pathList, SIGNED_URL_TTL_SECONDS);
-
-    if (Array.isArray(signedList)) {
-      for (const item of signedList) {
-        if (item.path && item.signedUrl) {
-          signedUrlMap.set(item.path, item.signedUrl);
-        }
-      }
-    }
-  }
+  const signedUrlMap = await resolveMediaSignedUrlMap(
+    supabase,
+    pathList,
+    user.id
+  );
 
   const races = typedRows.map((row) => mapRowToRaceEvent(row, signedUrlMap));
 
@@ -522,19 +552,11 @@ export async function POST(request: Request) {
       ? savedRow.photo_paths.filter((p): p is string => typeof p === 'string')
       : []),
   ];
-  const signedUrlMap = new Map<string, string>();
-  if (mediaPaths.length > 0) {
-    const { data: signedList } = await supabase.storage
-      .from(RACE_MEDIA_BUCKET)
-      .createSignedUrls(mediaPaths, SIGNED_URL_TTL_SECONDS);
-    if (Array.isArray(signedList)) {
-      for (const item of signedList) {
-        if (item.path && item.signedUrl) {
-          signedUrlMap.set(item.path, item.signedUrl);
-        }
-      }
-    }
-  }
+  const signedUrlMap = await resolveMediaSignedUrlMap(
+    supabase,
+    mediaPaths,
+    user.id
+  );
 
   return NextResponse.json({
     ok: true,
@@ -600,22 +622,31 @@ export async function DELETE(request: Request) {
   }
 
   if (existing) {
-    const toRemove: string[] = [];
-    if (
-      typeof existing.certificate_path === 'string' &&
-      existing.certificate_path.startsWith(`${user.id}/`)
-    ) {
-      toRemove.push(existing.certificate_path);
-    }
-    if (Array.isArray(existing.photo_paths)) {
-      for (const p of existing.photo_paths) {
-        if (typeof p === 'string' && p.startsWith(`${user.id}/`)) {
-          toRemove.push(p);
-        }
+    const supabaseToRemove: string[] = [];
+    const driveFileIdsToRemove: string[] = [];
+    const candidates: unknown[] = [
+      existing.certificate_path,
+      ...(Array.isArray(existing.photo_paths) ? existing.photo_paths : []),
+    ];
+
+    for (const rawPath of candidates) {
+      const owned = sanitizeOwnedStoragePath(rawPath, user.id);
+      if (!owned) continue;
+      if (isGoogleDriveMediaPath(owned)) {
+        const parsed = parseGoogleDriveMediaPath(owned);
+        if (parsed) driveFileIdsToRemove.push(parsed.fileId);
+      } else {
+        supabaseToRemove.push(owned);
       }
     }
-    if (toRemove.length > 0) {
-      await supabase.storage.from(RACE_MEDIA_BUCKET).remove(toRemove);
+
+    if (supabaseToRemove.length > 0) {
+      await supabase.storage.from(RACE_MEDIA_BUCKET).remove(supabaseToRemove);
+    }
+    if (driveFileIdsToRemove.length > 0) {
+      await Promise.allSettled(
+        driveFileIdsToRemove.map((fileId) => deleteGoogleDriveFile(fileId))
+      );
     }
   }
 

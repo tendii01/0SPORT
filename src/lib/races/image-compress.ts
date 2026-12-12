@@ -1,7 +1,7 @@
 /**
  * 瀏覽器端圖片自動壓縮工具（Canvas API，零外部套件）
- * 將手機拍攝的 5~12 MB 賽事照片或成績證明，自動縮放並壓縮至約 120~250 KB 的 JPEG，
- * 讓 1 GB 免費空間可輕鬆存放數千張賽事精彩紀錄。
+ * 將手機拍攝的 5~12 MB 賽事照片或成績證明，自動縮放為 1920px 高清 JPEG（約 400~700 KB），
+ * 兼顧手機讀取流暢度與成績細節清晰度。
  */
 
 export interface CompressedImageResult {
@@ -19,8 +19,8 @@ export async function compressRaceImage(
     quality?: number;
   }
 ): Promise<CompressedImageResult> {
-  const maxDimension = options?.maxDimension ?? 1600;
-  const quality = options?.quality ?? 0.78;
+  const maxDimension = options?.maxDimension ?? 1920;
+  const quality = options?.quality ?? 0.86;
 
   if (!inputFile.type.startsWith('image/')) {
     throw new Error('請選擇圖片檔案（JPG、PNG 或 WebP）');

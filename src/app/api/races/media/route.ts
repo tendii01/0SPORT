@@ -4,13 +4,26 @@ import {
   checkRateLimit,
   checkSameOrigin,
 } from '@/lib/security/guard';
+import { getTaipeiTodayDateString } from '@/lib/social/friends';
+import {
+  buildGoogleDriveMediaPath,
+  createSignedDriveProxyUrl,
+  deleteGoogleDriveFile,
+  downloadGoogleDriveFile,
+  isGoogleDriveConfigured,
+  isGoogleDriveMediaPath,
+  parseGoogleDriveMediaPath,
+  sanitizeOwnedRaceMediaPath,
+  uploadBufferToGoogleDrive,
+  verifySignedDriveProxyUrl,
+} from '@/lib/storage/google-drive';
 import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
 
 const RACE_MEDIA_BUCKET = 'race-media';
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB 硬上限（前端壓縮後通常約 120~250 KB）
+const MAX_UPLOAD_BYTES = 3 * 1024 * 1024; // 3 MB 上限（前端 1920px 高清壓縮後通常約 400~700 KB）
 const SIGNED_URL_TTL_SECONDS = 3600;
 
 function detectImageTypeFromMagicBytes(
@@ -46,6 +59,77 @@ function detectImageTypeFromMagicBytes(
   }
 
   return null;
+}
+
+/**
+ * 安全代理讀取存放在私密 Google Drive 的賽事圖片（驗證登入者身份 + 短期 HMAC 簽章）
+ */
+export async function GET(request: Request) {
+  if (!isServerSupabaseConfigured()) {
+    return new NextResponse('Service unavailable', { status: 503 });
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return new NextResponse('Unauthorized', { status: 401 });
+  }
+
+  const rate = checkRateLimit(`races:media:get:${user.id}`, 120, 60_000);
+  if (!rate.allowed) {
+    return new NextResponse('Too many requests', {
+      status: 429,
+      headers: { 'Retry-After': String(rate.retryAfterSec) },
+    });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const path = searchParams.get('path')?.trim() ?? '';
+  const expRaw = searchParams.get('exp');
+  const sigRaw = searchParams.get('sig');
+
+  const parsed = parseGoogleDriveMediaPath(path);
+  if (!parsed) {
+    return new NextResponse('Invalid path', { status: 400 });
+  }
+
+  const verified = verifySignedDriveProxyUrl({
+    path,
+    viewerId: user.id,
+    expRaw,
+    sigRaw,
+  });
+
+  if (!verified) {
+    return new NextResponse('Forbidden', { status: 403 });
+  }
+
+  try {
+    const fileRes = await downloadGoogleDriveFile(parsed.fileId);
+    if (!fileRes.ok || !fileRes.buffer) {
+      return new NextResponse('Image not found', {
+        status: fileRes.status === 404 ? 404 : 502,
+      });
+    }
+
+    return new NextResponse(new Uint8Array(fileRes.buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': fileRes.contentType,
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  } catch (err) {
+    console.error(
+      '[races/media] Google Drive download failed:',
+      err instanceof Error ? err.message : err
+    );
+    return new NextResponse('Failed to load image', { status: 502 });
+  }
 }
 
 export async function POST(request: Request) {
@@ -95,7 +179,7 @@ export async function POST(request: Request) {
 
   if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json(
-      { error: '圖片大小超過 2 MB 上限，請重新選擇或壓縮後上傳' },
+      { error: '圖片大小超過 3 MB 上限，請重新選擇或壓縮後上傳' },
       { status: 413 }
     );
   }
@@ -109,6 +193,51 @@ export async function POST(request: Request) {
     );
   }
 
+  // 優先存入管理者指定的 3TB Google Drive 專屬資料夾（若已設定環境變數）
+  if (isGoogleDriveConfigured()) {
+    try {
+      const today = getTaipeiTodayDateString();
+      const shortId = crypto.randomUUID().slice(0, 8);
+      const fileName = `${today}_${user.id.slice(0, 8)}_${kind}_${shortId}.${detected.ext}`;
+
+      const uploaded = await uploadBufferToGoogleDrive({
+        buffer,
+        mimeType: detected.mime,
+        fileName,
+      });
+
+      const storagePath = buildGoogleDriveMediaPath(
+        user.id,
+        kind,
+        uploaded.fileId
+      );
+      const signedUrl =
+        createSignedDriveProxyUrl({
+          path: storagePath,
+          viewerId: user.id,
+          ttlSeconds: SIGNED_URL_TTL_SECONDS,
+        }) ?? '';
+
+      return NextResponse.json({
+        ok: true,
+        path: storagePath,
+        signedUrl,
+        bytes: uploaded.bytes,
+        storage: 'google_drive',
+      });
+    } catch (err) {
+      console.error(
+        '[races/media] Google Drive upload failed:',
+        err instanceof Error ? err.message : err
+      );
+      return NextResponse.json(
+        { error: '上傳至雲端相簿空間失敗，請確認雲端硬碟授權設定或稍後再試' },
+        { status: 502 }
+      );
+    }
+  }
+
+  // 未設定 Google Drive 時，向下相容原本的 Supabase Storage
   const storagePath = `${user.id}/${kind}/${crypto.randomUUID()}.${detected.ext}`;
 
   const { error: uploadErr } = await supabase.storage
@@ -134,6 +263,7 @@ export async function POST(request: Request) {
     path: storagePath,
     signedUrl: signed?.signedUrl ?? '',
     bytes: buffer.byteLength,
+    storage: 'supabase',
   });
 }
 
@@ -168,9 +298,30 @@ export async function DELETE(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const path = searchParams.get('path')?.trim() ?? '';
-  if (!path || !path.startsWith(`${user.id}/`) || path.includes('..')) {
+  const rawPath = searchParams.get('path')?.trim() ?? '';
+  const path = sanitizeOwnedRaceMediaPath(rawPath, user.id);
+  if (!path) {
     return NextResponse.json({ error: '無效的圖片路徑' }, { status: 400 });
+  }
+
+  if (isGoogleDriveMediaPath(path)) {
+    const parsed = parseGoogleDriveMediaPath(path);
+    if (!parsed) {
+      return NextResponse.json({ error: '無效的圖片路徑' }, { status: 400 });
+    }
+    try {
+      await deleteGoogleDriveFile(parsed.fileId);
+      return NextResponse.json({ ok: true });
+    } catch (err) {
+      console.error(
+        '[races/media] Google Drive delete failed:',
+        err instanceof Error ? err.message : err
+      );
+      return NextResponse.json(
+        { error: '刪除圖片失敗，請稍後再試' },
+        { status: 500 }
+      );
+    }
   }
 
   const { error } = await supabase.storage

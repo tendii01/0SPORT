@@ -3,6 +3,10 @@ import { parseExternalAlbums } from '@/lib/races/albums';
 import { checkRateLimit } from '@/lib/security/guard';
 import { isValidUuid } from '@/lib/social/friends';
 import {
+  createSignedDriveProxyUrl,
+  isGoogleDriveMediaPath,
+} from '@/lib/storage/google-drive';
+import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
@@ -117,11 +121,23 @@ export async function GET(request: Request) {
   }
 
   const signedMap = new Map<string, string>();
-  const pathList = Array.from(allPaths);
-  if (pathList.length > 0) {
+  const supabasePaths: string[] = [];
+  for (const p of allPaths) {
+    if (isGoogleDriveMediaPath(p)) {
+      const proxyUrl = createSignedDriveProxyUrl({
+        path: p,
+        viewerId: user.id,
+        ttlSeconds: SIGNED_URL_TTL_SECONDS,
+      });
+      if (proxyUrl) signedMap.set(p, proxyUrl);
+    } else {
+      supabasePaths.push(p);
+    }
+  }
+  if (supabasePaths.length > 0) {
     const { data: signedList } = await supabase.storage
       .from(RACE_MEDIA_BUCKET)
-      .createSignedUrls(pathList, SIGNED_URL_TTL_SECONDS);
+      .createSignedUrls(supabasePaths, SIGNED_URL_TTL_SECONDS);
 
     if (Array.isArray(signedList)) {
       for (const item of signedList) {
