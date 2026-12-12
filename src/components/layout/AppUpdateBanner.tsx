@@ -76,9 +76,25 @@ export function AppUpdateBanner() {
 
   if (!updateAvailable || dismissed) return null;
 
-  const handleReload = () => {
+  const handleReload = async () => {
+    if (reloading) return;
     setReloading(true);
-    window.location.reload();
+    try {
+      if ('caches' in window) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((k) => window.caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration('/');
+        await reg?.update().catch(() => {});
+      }
+    } catch {
+      // ignore cache clear error
+    }
+    // iOS PWA 使用帶時間戳的 replace 跳轉，避免 window.location.reload() 被系統快取卡住
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('_v', String(Date.now()));
+    window.location.replace(nextUrl.toString());
   };
 
   return (

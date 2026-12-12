@@ -148,6 +148,40 @@ async function resolveMediaSignedUrlMap(
   return signedMap;
 }
 
+async function deleteOwnedMediaPaths(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  userId: string,
+  rawPaths: unknown[]
+): Promise<void> {
+  const supabaseToRemove: string[] = [];
+  const driveFileIdsToRemove: string[] = [];
+
+  for (const rawPath of rawPaths) {
+    const owned = sanitizeOwnedStoragePath(rawPath, userId);
+    if (!owned) continue;
+    if (isGoogleDriveMediaPath(owned)) {
+      const parsed = parseGoogleDriveMediaPath(owned);
+      if (parsed) driveFileIdsToRemove.push(parsed.fileId);
+    } else {
+      supabaseToRemove.push(owned);
+    }
+  }
+
+  if (supabaseToRemove.length > 0) {
+    await supabase.storage.from(RACE_MEDIA_BUCKET).remove(supabaseToRemove);
+  }
+  if (driveFileIdsToRemove.length > 0) {
+    await Promise.allSettled(
+      driveFileIdsToRemove.map(async (fileId) => {
+        const ok = await deleteGoogleDriveFile(fileId);
+        if (!ok) {
+          console.error('[races] failed to delete Google Drive file:', fileId);
+        }
+      })
+    );
+  }
+}
+
 function mapRowToRaceEvent(
   row: RaceDbRow,
   signedUrlMap: Map<string, string>
@@ -469,7 +503,17 @@ export async function POST(request: Request) {
   };
 
   let savedRow: RaceDbRow | null = null;
+  let removedMediaPaths: string[] = [];
+
   if (body.id && isValidUuid(body.id)) {
+    // 先查出舊的圖片路徑，更新成功後自動刪除已被移除或替換的 Google Drive / Supabase 檔案
+    const { data: prevRow } = await supabase
+      .from('race_events')
+      .select('certificate_path, photo_paths')
+      .eq('id', body.id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
     const { data, error } = await supabase
       .from('race_events')
       .update(dbPayload)
@@ -485,6 +529,24 @@ export async function POST(request: Request) {
       );
     }
     savedRow = data as RaceDbRow;
+
+    if (prevRow) {
+      const keptSet = new Set<string>([
+        ...(savedRow.certificate_path ? [savedRow.certificate_path] : []),
+        ...(Array.isArray(savedRow.photo_paths)
+          ? savedRow.photo_paths.filter((p): p is string => typeof p === 'string')
+          : []),
+      ]);
+      const prevPaths: string[] = [
+        ...(typeof prevRow.certificate_path === 'string'
+          ? [prevRow.certificate_path]
+          : []),
+        ...(Array.isArray(prevRow.photo_paths)
+          ? prevRow.photo_paths.filter((p): p is string => typeof p === 'string')
+          : []),
+      ];
+      removedMediaPaths = prevPaths.filter((p) => !keptSet.has(p));
+    }
   } else {
     const { data, error } = await supabase
       .from('race_events')
@@ -499,6 +561,11 @@ export async function POST(request: Request) {
       );
     }
     savedRow = data as RaceDbRow;
+  }
+
+  // 清除編輯時被移除或替換掉的雲端圖片（Google Drive / Supabase Storage）
+  if (removedMediaPaths.length > 0) {
+    await deleteOwnedMediaPaths(supabase, user.id, removedMediaPaths);
   }
 
   // 同步更新進階跑者 AI 賽前減量排課
@@ -622,32 +689,10 @@ export async function DELETE(request: Request) {
   }
 
   if (existing) {
-    const supabaseToRemove: string[] = [];
-    const driveFileIdsToRemove: string[] = [];
-    const candidates: unknown[] = [
+    await deleteOwnedMediaPaths(supabase, user.id, [
       existing.certificate_path,
       ...(Array.isArray(existing.photo_paths) ? existing.photo_paths : []),
-    ];
-
-    for (const rawPath of candidates) {
-      const owned = sanitizeOwnedStoragePath(rawPath, user.id);
-      if (!owned) continue;
-      if (isGoogleDriveMediaPath(owned)) {
-        const parsed = parseGoogleDriveMediaPath(owned);
-        if (parsed) driveFileIdsToRemove.push(parsed.fileId);
-      } else {
-        supabaseToRemove.push(owned);
-      }
-    }
-
-    if (supabaseToRemove.length > 0) {
-      await supabase.storage.from(RACE_MEDIA_BUCKET).remove(supabaseToRemove);
-    }
-    if (driveFileIdsToRemove.length > 0) {
-      await Promise.allSettled(
-        driveFileIdsToRemove.map((fileId) => deleteGoogleDriveFile(fileId))
-      );
-    }
+    ]);
   }
 
   await syncUpcomingRacesToAiSchedule(supabase, user.id);
