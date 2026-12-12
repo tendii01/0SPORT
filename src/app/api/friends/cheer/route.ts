@@ -13,6 +13,7 @@ import {
   getTaipeiTodayDateString,
   isValidUuid,
 } from '@/lib/social/friends';
+import { getDailyCheerMessage } from '@/lib/social/cheer-messages';
 import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
@@ -98,11 +99,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, cheered: false });
   }
 
+  const { data: senderRow } = await supabase
+    .from('profiles')
+    .select('full_name')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  const senderName =
+    (typeof senderRow?.full_name === 'string' && senderRow.full_name.trim()) ||
+    '你的運動夥伴';
+
+  const dailyCheer = getDailyCheerMessage({
+    dateStr: today,
+    senderId: user.id,
+    receiverId: friendId,
+    senderName,
+  });
+
   const { error: insertErr } = await supabase.from('friend_cheers').insert({
     sender_id: user.id,
     receiver_id: friendId,
     cheer_date: today,
-    emoji: '👏',
+    emoji: dailyCheer.emoji,
   });
 
   if (insertErr) {
@@ -116,15 +134,10 @@ export async function POST(request: Request) {
   let pushSent = false;
   if (getVapidConfig()) {
     try {
-      const [{ data: senderRow }, { data: targetsRaw, error: rpcErr }] =
-        await Promise.all([
-          supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', user.id)
-            .maybeSingle(),
-          supabase.rpc('get_friend_push_targets', { p_receiver_id: friendId }),
-        ]);
+      const { data: targetsRaw, error: rpcErr } = await supabase.rpc(
+        'get_friend_push_targets',
+        { p_receiver_id: friendId }
+      );
 
       if (rpcErr) {
         console.error('[cheer-push] get_friend_push_targets error:', rpcErr.code, rpcErr.message);
@@ -135,17 +148,12 @@ export async function POST(request: Request) {
         : [];
 
       if (targets.length > 0) {
-        const senderName =
-          (typeof senderRow?.full_name === 'string' &&
-            senderRow.full_name.trim()) ||
-          '你的運動夥伴';
-
         const cheerTag = `runsense-cheer-${today}-${Date.now()}`;
         const results = await Promise.allSettled(
           targets.map(async (target) => {
             const sendRes = await sendWebPushNotification(target, {
-              title: '👏 收到夥伴加油打氣！',
-              body: `${senderName} 今天幫你加油按讚，一起無痛動起來！`,
+              title: dailyCheer.title,
+              body: dailyCheer.body,
               url: '/dashboard?tab=profile',
               tag: cheerTag,
             });
@@ -170,5 +178,14 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, cheered: true, pushSent });
+  return NextResponse.json({
+    ok: true,
+    cheered: true,
+    pushSent,
+    cheerMessage: {
+      emoji: dailyCheer.emoji,
+      title: dailyCheer.title,
+      message: dailyCheer.shortLine,
+    },
+  });
 }

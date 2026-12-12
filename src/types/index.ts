@@ -476,6 +476,8 @@ export interface FriendCheerReceived {
   senderName: string;
   senderAvatarUrl?: string | null;
   emoji: string;
+  title?: string;
+  message?: string;
 }
 
 export interface FriendsFeedResponse {

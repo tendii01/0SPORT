@@ -70,7 +70,10 @@ interface FriendsHubPanelProps {
     alreadyFriends: boolean;
     fullName: string;
   }>;
-  onToggleCheer: (friendId: string) => Promise<void>;
+  onToggleCheer: (friendId: string) => Promise<{
+    cheered: boolean;
+    cheerMessage?: { emoji: string; title: string; message: string };
+  } | void>;
   onRemoveFriend: (friendId: string) => Promise<void>;
   onJoinFriendRace?: (race: FriendUpcomingRace) => Promise<void>;
 }
@@ -141,6 +144,11 @@ export function FriendsHubPanel({
   >(null);
   const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
   const [cheeringId, setCheeringId] = useState<string | null>(null);
+  const [sentCheerBanner, setSentCheerBanner] = useState<{
+    friendName: string;
+    emoji: string;
+    message: string;
+  } | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -322,7 +330,15 @@ export function FriendsHubPanel({
     if (cheeringId) return;
     setCheeringId(friendId);
     try {
-      await onToggleCheer(friendId);
+      const result = await onToggleCheer(friendId);
+      if (result && result.cheered && result.cheerMessage) {
+        const targetFriend = friends.find((f) => f.friendId === friendId);
+        setSentCheerBanner({
+          friendName: targetFriend?.fullName || '夥伴',
+          emoji: result.cheerMessage.emoji,
+          message: result.cheerMessage.message,
+        });
+      }
     } finally {
       setCheeringId(null);
     }
@@ -418,24 +434,53 @@ export function FriendsHubPanel({
         <>
           {/* Today's Received Cheers */}
           {receivedCheersToday.length > 0 && (
-            <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 space-y-2">
+            <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
-                <span className="text-base leading-none">👏</span>
+                <span className="text-base leading-none">
+                  {receivedCheersToday[0].emoji || '👏'}
+                </span>
                 <span>
-                  今天收到 {receivedCheersToday.length} 位夥伴的加油打氣！
+                  今天收到 {receivedCheersToday.length} 位夥伴的每日專屬加油！
                 </span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="space-y-2">
                 {receivedCheersToday.map((c) => (
-                  <span
+                  <div
                     key={c.senderId}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-900"
+                    className="rounded-xl bg-white/95 border border-amber-200/80 px-3 py-2 space-y-1"
                   >
-                    <span>{c.emoji || '👏'}</span>
-                    <span>{c.senderName}</span>
-                  </span>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
+                      <span>{c.emoji || '👏'}</span>
+                      <span>{c.senderName}</span>
+                    </div>
+                    {c.message && (
+                      <p className="text-xs text-amber-900 leading-relaxed">
+                        「{c.message}」
+                      </p>
+                    )}
+                  </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {sentCheerBanner && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-emerald-900">
+                <span>
+                  {sentCheerBanner.emoji} 已送給 {sentCheerBanner.friendName} 今日專屬加油！
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSentCheerBanner(null)}
+                  className="text-emerald-700 hover:text-emerald-900 text-xs font-semibold"
+                >
+                  關閉
+                </button>
+              </div>
+              <p className="text-xs text-emerald-800 leading-relaxed">
+                「{sentCheerBanner.message}」
+              </p>
             </div>
           )}
 

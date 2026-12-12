@@ -491,7 +491,16 @@ export function DashboardClient({
       });
       if (!res.ok) {
         setFriends(prev);
+        return;
       }
+      const data = (await res.json()) as {
+        cheered?: boolean;
+        cheerMessage?: { emoji: string; title: string; message: string };
+      };
+      return {
+        cheered: Boolean(data.cheered),
+        cheerMessage: data.cheerMessage,
+      };
     } catch {
       setFriends(prev);
     }

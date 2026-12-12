@@ -5,6 +5,52 @@
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+}
+
+/* 手機橫向持握自適應（僅在高度 <= 540px 的手機橫螢幕生效，不影響電腦／平板）：
+   取消窄框留白、展開為全寬並精簡上下導覽列，避免畫面縮在中間變小 */
+@media (orientation: landscape) and (max-height: 540px) {
+  .runsense-shell-outer {
+    padding: 0 !important;
+    background-color: #ffffff !important;
+  }
+
+  .runsense-shell-frame {
+    max-width: 100% !important;
+    min-height: 100dvh !important;
+    border-radius: 0 !important;
+    border-width: 0 !important;
+    box-shadow: none !important;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .runsense-shell-header {
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.45rem !important;
+  }
+
+  .runsense-shell-subtitle {
+    display: none;
+  }
+
+  .runsense-shell-main {
+    padding-bottom: 3.5rem !important;
+  }
+
+  .runsense-shell-nav {
+    padding-top: 0.3rem !important;
+    padding-bottom: max(0.3rem, env(safe-area-inset-bottom)) !important;
+  }
+
+  .runsense-shell-nav-btn {
+    flex-direction: row !important;
+    gap: 0.35rem !important;
+    padding-top: 0.35rem !important;
+    padding-bottom: 0.35rem !important;
   }
 }
 

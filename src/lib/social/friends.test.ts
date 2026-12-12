@@ -11,6 +11,10 @@ import {
   sanitizeInviteCode,
   sanitizeSocialPrivacy,
 } from './friends.ts';
+import {
+  DAILY_CHEER_POOL,
+  getDailyCheerMessage,
+} from './cheer-messages.ts';
 
 test('sanitizeInviteCode normalizes plain codes and full invite URLs', () => {
   assert.equal(sanitizeInviteCode('ab12-cd34'), 'AB12CD34');
@@ -78,4 +82,31 @@ test('isValidUuid and getTaipeiTodayDateString validate formats correctly', () =
 
   const dateStr = getTaipeiTodayDateString(new Date('2026-12-08T16:30:00Z'));
   assert.equal(dateStr, '2026-12-09');
+});
+
+test('getDailyCheerMessage never repeats within a full 31-day month for any pair', () => {
+  assert.ok(DAILY_CHEER_POOL.length >= 31);
+
+  const seenLines = new Set<string>();
+  const seenTitles = new Set<string>();
+  const senderId = '550e8400-e29b-41d4-a716-446655440000';
+  const receiverId = '660e8400-e29b-41d4-a716-446655440111';
+
+  for (let day = 1; day <= 31; day += 1) {
+    const dateStr = `2026-12-${String(day).padStart(2, '0')}`;
+    const msg = getDailyCheerMessage({
+      dateStr,
+      senderId,
+      receiverId,
+      senderName: '阿明',
+    });
+    assert.ok(msg.emoji.length > 0);
+    assert.match(msg.body, /阿明/);
+    assert.ok(!seenLines.has(msg.shortLine), `Repeated cheer line on ${dateStr}`);
+    assert.ok(!seenTitles.has(msg.title), `Repeated cheer title on ${dateStr}`);
+    seenLines.add(msg.shortLine);
+    seenTitles.add(msg.title);
+  }
+
+  assert.equal(seenLines.size, 31);
 });

@@ -10,6 +10,7 @@ import {
   isValidUuid,
   sanitizeSocialPrivacy,
 } from '@/lib/social/friends';
+import { getDailyCheerMessage } from '@/lib/social/cheer-messages';
 import {
   createServerSupabaseClient,
   isServerSupabaseConfigured,
@@ -122,13 +123,30 @@ export async function GET() {
     receivedCheersToday?: FriendCheerReceived[];
   };
 
+  const rawCheers = Array.isArray(parsedFeed.receivedCheersToday)
+    ? parsedFeed.receivedCheersToday
+    : [];
+
+  const enrichedCheers: FriendCheerReceived[] = rawCheers.map((c) => {
+    const daily = getDailyCheerMessage({
+      dateStr: taipeiToday,
+      senderId: c.senderId,
+      receiverId: user.id,
+      senderName: c.senderName,
+    });
+    return {
+      ...c,
+      emoji: c.emoji && c.emoji !== '👏' ? c.emoji : daily.emoji,
+      title: daily.title,
+      message: daily.shortLine,
+    };
+  });
+
   const payload: FriendsFeedResponse = {
     inviteCode,
     privacy,
     friends: Array.isArray(parsedFeed.friends) ? parsedFeed.friends : [],
-    receivedCheersToday: Array.isArray(parsedFeed.receivedCheersToday)
-      ? parsedFeed.receivedCheersToday
-      : [],
+    receivedCheersToday: enrichedCheers,
     schemaReady: true,
   };
 

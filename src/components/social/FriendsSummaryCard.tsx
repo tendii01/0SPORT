@@ -56,15 +56,22 @@ export function FriendsSummaryCard({
       </div>
 
       {receivedCheersToday.length > 0 && (
-        <div className="rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-xs font-semibold text-amber-900 flex items-center gap-1.5">
-          <span>👏</span>
-          <span className="truncate">
-            {receivedCheersToday[0].senderName}
-            {receivedCheersToday.length > 1
-              ? ` 等 ${receivedCheersToday.length} 位夥伴`
-              : ''}
-            今天幫你加油打氣！
-          </span>
+        <div className="rounded-xl bg-amber-50 border border-amber-200/80 px-3 py-2 text-xs text-amber-950 space-y-1">
+          <div className="font-bold flex items-center gap-1.5">
+            <span>{receivedCheersToday[0].emoji || '👏'}</span>
+            <span className="truncate">
+              {receivedCheersToday[0].senderName}
+              {receivedCheersToday.length > 1
+                ? ` 等 ${receivedCheersToday.length} 位夥伴`
+                : ''}
+              今天幫你加油打氣！
+            </span>
+          </div>
+          {receivedCheersToday[0].message && (
+            <p className="text-xs text-amber-900/90 leading-relaxed line-clamp-2">
+              「{receivedCheersToday[0].message}」
+            </p>
+          )}
         </div>
       )}
 
