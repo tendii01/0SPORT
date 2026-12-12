@@ -154,7 +154,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '請先登入帳號' }, { status: 401 });
   }
 
-  const rate = checkRateLimit(`races:media:upload:${user.id}`, 20, 60_000);
+  const rate = checkRateLimit(`races:media:upload:${user.id}`, 30, 60_000);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: '上傳過於頻繁，請稍候再試' },

@@ -22,6 +22,7 @@ import {
   Watch,
 } from 'lucide-react';
 import { MobileShell, type NavTabId } from '@/components/layout/MobileShell';
+import { ManualUpdateCheckRow } from '@/components/layout/AppUpdateBanner';
 import { BeginnerDashboard } from '@/components/dashboard/BeginnerDashboard';
 import { AdvancedDashboard } from '@/components/dashboard/AdvancedDashboard';
 import { YogaDashboard } from '@/components/dashboard/YogaDashboard';
@@ -1402,6 +1403,8 @@ export function DashboardClient({
               )}
             </ul>
           </CollapsibleSection>
+
+          <ManualUpdateCheckRow />
 
           <button
             type="button"

@@ -470,7 +470,7 @@ export async function POST(request: Request) {
     ? body.photoPaths
         .map((p) => sanitizeOwnedStoragePath(p, user.id))
         .filter((p): p is string => Boolean(p))
-        .slice(0, 3)
+        .slice(0, 10)
     : [];
 
   const normalizedAlbums = Array.isArray(body.externalAlbums)

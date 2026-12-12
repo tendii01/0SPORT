@@ -327,13 +327,47 @@ export function RaceEditorModal({
     }
   };
 
+  const MAX_RACE_PHOTOS = 10;
+
+  const uploadSingleImageFile = async (
+    file: File,
+    kind: 'certificate' | 'photo'
+  ): Promise<{ item: RaceMediaItem; compressed: Awaited<ReturnType<typeof compressRaceImage>>; storage: string }> => {
+    const compressed = await compressRaceImage(file, {
+      maxDimension: 1920,
+      quality: 0.86,
+    });
+
+    const formData = new FormData();
+    formData.append('file', compressed.file);
+    formData.append('kind', kind);
+
+    const res = await fetch('/api/races/media', {
+      method: 'POST',
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || '上傳失敗，請稍後再試');
+    }
+
+    return {
+      item: {
+        path: data.path,
+        signedUrl: data.signedUrl,
+      },
+      compressed,
+      storage: typeof data.storage === 'string' ? data.storage : 'supabase',
+    };
+  };
+
   const handleImageUpload = async (
     file: File,
     kind: 'certificate' | 'photo'
   ) => {
     if (uploadingKind) return;
-    if (kind === 'photo' && photos.length >= 3) {
-      setErrorMsg('單場賽事最多可上傳 3 張精彩照片，更多照片可貼外部相簿網址！');
+    if (kind === 'photo' && photos.length >= MAX_RACE_PHOTOS) {
+      setErrorMsg(`單場賽事最多可上傳 ${MAX_RACE_PHOTOS} 張精彩照片，更多照片可貼外部相簿網址！`);
       return;
     }
 
@@ -342,28 +376,7 @@ export function RaceEditorModal({
     setUploadNote(null);
 
     try {
-      const compressed = await compressRaceImage(file, {
-        maxDimension: 1920,
-        quality: 0.86,
-      });
-
-      const formData = new FormData();
-      formData.append('file', compressed.file);
-      formData.append('kind', kind);
-
-      const res = await fetch('/api/races/media', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || '上傳失敗，請稍後再試');
-      }
-
-      const item: RaceMediaItem = {
-        path: data.path,
-        signedUrl: data.signedUrl,
-      };
+      const { item, compressed, storage } = await uploadSingleImageFile(file, kind);
 
       if (kind === 'certificate') {
         // 若已有舊的成績證明，先在背景清理舊檔避免佔空間
@@ -375,11 +388,11 @@ export function RaceEditorModal({
         }
         setCertificate(item);
       } else {
-        setPhotos((prev) => [...prev, item].slice(0, 3));
+        setPhotos((prev) => [...prev, item].slice(0, MAX_RACE_PHOTOS));
       }
 
       const storageLabel =
-        data.storage === 'google_drive'
+        storage === 'google_drive'
           ? '（已存至 Google Drive）'
           : '（存至預設空間：尚未偵測到 Google Drive 變數）';
 
@@ -390,6 +403,58 @@ export function RaceEditorModal({
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '圖片上傳失敗');
+    } finally {
+      setUploadingKind(null);
+    }
+  };
+
+  const handleMultiplePhotosUpload = async (files: File[]) => {
+    if (uploadingKind || files.length === 0) return;
+    const remaining = MAX_RACE_PHOTOS - photos.length;
+    if (remaining <= 0) {
+      setErrorMsg(`單場賽事最多可上傳 ${MAX_RACE_PHOTOS} 張精彩照片，更多照片可貼外部相簿網址！`);
+      return;
+    }
+
+    const batch = files.slice(0, remaining);
+    setUploadingKind('photo');
+    setErrorMsg(null);
+    setUploadNote(null);
+
+    let successCount = 0;
+    let lastStorage = 'supabase';
+    let lastError = '';
+
+    try {
+      for (let i = 0; i < batch.length; i += 1) {
+        if (batch.length > 1) {
+          setUploadNote(`正在壓縮並上傳第 ${i + 1} / ${batch.length} 張照片...`);
+        }
+        try {
+          const { item, storage } = await uploadSingleImageFile(batch[i], 'photo');
+          lastStorage = storage;
+          successCount += 1;
+          setPhotos((prev) => [...prev, item].slice(0, MAX_RACE_PHOTOS));
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : '部分圖片上傳失敗';
+        }
+      }
+
+      const storageLabel =
+        lastStorage === 'google_drive'
+          ? '（已存至 Google Drive）'
+          : '（存至預設空間：尚未偵測到 Google Drive 變數）';
+
+      if (successCount > 0) {
+        setUploadNote(
+          `已成功壓縮並上傳 ${successCount} 張照片${storageLabel}${
+            files.length > remaining ? `（已達單場 ${MAX_RACE_PHOTOS} 張上限）` : ''
+          }`
+        );
+      }
+      if (lastError) {
+        setErrorMsg(lastError);
+      }
     } finally {
       setUploadingKind(null);
     }
@@ -1006,14 +1071,14 @@ export function RaceEditorModal({
                 )}
               </div>
 
-              {/* Race Photos Upload (up to 3 images) */}
+              {/* Race Photos Upload (up to 10 images, multi-select supported) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
                     <Camera className="w-4 h-4 text-amber-600" />
-                    <span>精彩照片（{photos.length} / 3 張）</span>
+                    <span>精彩照片（{photos.length} / 10 張）</span>
                   </span>
-                  {photos.length < 3 && (
+                  {photos.length < 10 && (
                     <button
                       type="button"
                       disabled={uploadingKind !== null}
@@ -1025,18 +1090,23 @@ export function RaceEditorModal({
                       ) : (
                         <Upload className="w-3.5 h-3.5" />
                       )}
-                      <span>新增照片</span>
+                      <span>新增照片（可多選）</span>
                     </button>
                   )}
                   <input
                     ref={photoInputRef}
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
+                    multiple
                     className="hidden"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
+                      const files = Array.from(e.target.files ?? []);
                       e.target.value = '';
-                      if (f) void handleImageUpload(f, 'photo');
+                      if (files.length === 1) {
+                        void handleImageUpload(files[0], 'photo');
+                      } else if (files.length > 1) {
+                        void handleMultiplePhotosUpload(files);
+                      }
                     }}
                   />
                 </div>
