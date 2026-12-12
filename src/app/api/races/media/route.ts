@@ -226,12 +226,18 @@ export async function POST(request: Request) {
         storage: 'google_drive',
       });
     } catch (err) {
-      console.error(
-        '[races/media] Google Drive upload failed:',
-        err instanceof Error ? err.message : err
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[races/media] Google Drive upload failed:', msg);
+      let hint = '請確認雲端硬碟授權設定或稍後再試';
+      if (msg.includes('invalid_grant') || msg.includes('401')) {
+        hint = '授權憑證已失效或不符（請確認 GOOGLE_DRIVE_CLIENT_SECRET 與 REFRESH_TOKEN 是否為同一組）';
+      } else if (msg.includes('403')) {
+        hint = 'Google Drive API 權限不足或尚未啟用（403）';
+      } else if (msg.includes('404')) {
+        hint = '找不到指定的 Google Drive 資料夾（請檢查 GOOGLE_DRIVE_FOLDER_ID）';
+      }
       return NextResponse.json(
-        { error: '上傳至雲端相簿空間失敗，請確認雲端硬碟授權設定或稍後再試' },
+        { error: `上傳至 Google Drive 失敗：${hint}` },
         { status: 502 }
       );
     }

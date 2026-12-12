@@ -378,8 +378,13 @@ export function RaceEditorModal({
         setPhotos((prev) => [...prev, item].slice(0, 3));
       }
 
+      const storageLabel =
+        data.storage === 'google_drive'
+          ? '（已存至 Google Drive）'
+          : '（存至預設空間：尚未偵測到 Google Drive 變數）';
+
       setUploadNote(
-        `已自動壓縮並安全上傳：${formatFileSize(compressed.originalBytes)} → ${formatFileSize(
+        `已自動壓縮並安全上傳${storageLabel}：${formatFileSize(compressed.originalBytes)} → ${formatFileSize(
           compressed.compressedBytes
         )}`
       );
