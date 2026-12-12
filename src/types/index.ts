@@ -167,6 +167,8 @@ export interface WorkoutLog {
   avgHeartRate?: number | null;
   stravaActivityId?: string | null;
   notes?: string;
+  photoPaths?: string[];
+  photoUrls?: RaceMediaItem[];
 }
 
 export interface RedLineViolation {

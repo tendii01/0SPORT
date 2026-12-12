@@ -11,11 +11,16 @@ import {
   isServerSupabaseConfigured,
 } from '@/lib/supabase/server';
 import { sanitizeSocialPrivacy } from '@/lib/social/friends';
+import {
+  createSignedDriveProxyUrl,
+  isGoogleDriveMediaPath,
+} from '@/lib/storage/google-drive';
 import type {
   BodyPart,
   DailyCheckin,
   OnboardingAnswerValue,
   PersonaId,
+  RaceMediaItem,
   UserProfile,
   WorkoutIntensity,
   WorkoutLog,
@@ -151,30 +156,81 @@ export async function getServerDashboardData(
   const todayCheckin =
     recentCheckins.find((c) => c.checkinDate.slice(0, 10) === today) ?? null;
 
-  const recentWorkouts: WorkoutLog[] = (workoutsRes.data ?? []).map((row) => ({
-    id: row.id,
-    userId: row.user_id,
-    workoutDate: row.workout_date,
-    intensity: row.intensity as WorkoutIntensity,
-    durationMinutes: row.duration_minutes,
-    rpe: row.rpe,
-    steps:
-      row.steps !== null && row.steps !== undefined ? Number(row.steps) : null,
-    distanceKm:
-      row.distance_km !== null && row.distance_km !== undefined
-        ? Number(row.distance_km)
-        : null,
-    avgPaceSecPerKm:
-      row.avg_pace_sec_per_km !== null && row.avg_pace_sec_per_km !== undefined
-        ? Number(row.avg_pace_sec_per_km)
-        : null,
-    avgHeartRate:
-      row.avg_heart_rate !== null && row.avg_heart_rate !== undefined
-        ? Number(row.avg_heart_rate)
-        : null,
-    stravaActivityId: row.strava_activity_id ?? null,
-    notes: row.notes ?? undefined,
-  }));
+  const rawWorkoutRows = workoutsRes.data ?? [];
+  const allWorkoutPhotoPaths = new Set<string>();
+  for (const row of rawWorkoutRows) {
+    if (Array.isArray(row.photo_paths)) {
+      for (const p of row.photo_paths) {
+        if (typeof p === 'string' && p.trim()) allWorkoutPhotoPaths.add(p.trim());
+      }
+    }
+  }
+
+  const workoutPhotoUrlMap = new Map<string, string>();
+  const supabasePhotoPaths: string[] = [];
+  for (const p of allWorkoutPhotoPaths) {
+    if (isGoogleDriveMediaPath(p)) {
+      const proxyUrl = createSignedDriveProxyUrl({
+        path: p,
+        viewerId: profile.id,
+        ttlSeconds: 3600,
+      });
+      if (proxyUrl) workoutPhotoUrlMap.set(p, proxyUrl);
+    } else {
+      supabasePhotoPaths.push(p);
+    }
+  }
+  if (supabasePhotoPaths.length > 0) {
+    const { data: signedList } = await supabase.storage
+      .from('race-media')
+      .createSignedUrls(supabasePhotoPaths, 3600);
+    if (Array.isArray(signedList)) {
+      for (const item of signedList) {
+        if (item.path && item.signedUrl) {
+          workoutPhotoUrlMap.set(item.path, item.signedUrl);
+        }
+      }
+    }
+  }
+
+  const recentWorkouts: WorkoutLog[] = rawWorkoutRows.map((row) => {
+    const photoPaths: string[] = Array.isArray(row.photo_paths)
+      ? row.photo_paths.filter((p: unknown): p is string => typeof p === 'string')
+      : [];
+    const photoUrls: RaceMediaItem[] = photoPaths
+      .map((path: string) => ({
+        path,
+        signedUrl: workoutPhotoUrlMap.get(path) ?? '',
+      }))
+      .filter((item: RaceMediaItem) => Boolean(item.signedUrl));
+
+    return {
+      id: row.id,
+      userId: row.user_id,
+      workoutDate: row.workout_date,
+      intensity: row.intensity as WorkoutIntensity,
+      durationMinutes: row.duration_minutes,
+      rpe: row.rpe,
+      steps:
+        row.steps !== null && row.steps !== undefined ? Number(row.steps) : null,
+      distanceKm:
+        row.distance_km !== null && row.distance_km !== undefined
+          ? Number(row.distance_km)
+          : null,
+      avgPaceSecPerKm:
+        row.avg_pace_sec_per_km !== null && row.avg_pace_sec_per_km !== undefined
+          ? Number(row.avg_pace_sec_per_km)
+          : null,
+      avgHeartRate:
+        row.avg_heart_rate !== null && row.avg_heart_rate !== undefined
+          ? Number(row.avg_heart_rate)
+          : null,
+      stravaActivityId: row.strava_activity_id ?? null,
+      notes: row.notes ?? undefined,
+      photoPaths,
+      photoUrls,
+    };
+  });
 
   return { todayCheckin, recentCheckins, recentWorkouts };
 }

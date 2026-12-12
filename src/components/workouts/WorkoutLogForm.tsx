@@ -1,26 +1,36 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Clock,
   Footprints,
   Gauge,
   HeartPulse,
+  Loader2,
   Lock,
   PlusCircle,
   Route,
+  Upload,
+  X,
 } from 'lucide-react';
 import { getPersonaConfig } from '@/config/personas';
 import { addGuestWorkout, getTodayDateString } from '@/lib/guest-data';
+import { compressRaceImage } from '@/lib/races/image-compress';
 import {
   calculateCurrentWeekStats,
   formatPace,
   getIntensityLabel,
   getWeeksSinceStart,
 } from '@/lib/rules-engine/red-lines';
-import type { UserProfile, WorkoutIntensity, WorkoutLog } from '@/types';
+import type {
+  RaceMediaItem,
+  UserProfile,
+  WorkoutIntensity,
+  WorkoutLog,
+} from '@/types';
 
 interface WorkoutLogFormProps {
   profile: UserProfile;
@@ -214,6 +224,85 @@ export function WorkoutLogForm({
       ];
 
   const rpeInfo = getRpeDescription(rpe, isYoga);
+  const MAX_WORKOUT_PHOTOS = 10;
+  const [photos, setPhotos] = useState<RaceMediaItem[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadWorkoutPhotos = async (files: File[]) => {
+    if (isGuest || uploadingPhotos || files.length === 0) return;
+    const remaining = MAX_WORKOUT_PHOTOS - photos.length;
+    if (remaining <= 0) {
+      setError(`單日運動紀錄最多可上傳 ${MAX_WORKOUT_PHOTOS} 張照片`);
+      return;
+    }
+
+    const batch = files.slice(0, remaining);
+    setUploadingPhotos(true);
+    setError(null);
+    setPhotoNote(null);
+
+    let okCount = 0;
+    let lastStorage = 'supabase';
+    let lastErr = '';
+
+    try {
+      for (let i = 0; i < batch.length; i += 1) {
+        if (batch.length > 1) {
+          setPhotoNote(`正在壓縮並上傳第 ${i + 1} / ${batch.length} 張照片...`);
+        }
+        try {
+          const compressed = await compressRaceImage(batch[i], {
+            maxDimension: 1920,
+            quality: 0.86,
+          });
+          const formData = new FormData();
+          formData.append('file', compressed.file);
+          formData.append('kind', 'workout');
+
+          const res = await fetch('/api/races/media', {
+            method: 'POST',
+            body: formData,
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || '照片上傳失敗');
+          }
+          lastStorage = typeof data.storage === 'string' ? data.storage : 'supabase';
+          okCount += 1;
+          setPhotos((prev) =>
+            [...prev, { path: data.path, signedUrl: data.signedUrl }].slice(
+              0,
+              MAX_WORKOUT_PHOTOS
+            )
+          );
+        } catch (err) {
+          lastErr = err instanceof Error ? err.message : '照片上傳失敗';
+        }
+      }
+
+      if (okCount > 0) {
+        const storageLabel =
+          lastStorage === 'google_drive'
+            ? '（已存至 Google Drive）'
+            : '（已存至系統空間）';
+        setPhotoNote(`已上傳 ${okCount} 張今日運動照片${storageLabel}，分享社群時 AI 會同步參考！`);
+      }
+      if (lastErr) setError(lastErr);
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
+
+  const handleRemovePendingPhoto = (idx: number) => {
+    const target = photos[idx];
+    if (!target) return;
+    setPhotos((prev) => prev.filter((_, i) => i !== idx));
+    void fetch(`/api/races/media?path=${encodeURIComponent(target.path)}`, {
+      method: 'DELETE',
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,6 +356,7 @@ export function WorkoutLogForm({
             avgPaceSecPerKm: newWorkout.avgPaceSecPerKm,
             avgHeartRate: newWorkout.avgHeartRate,
             notes: newWorkout.notes,
+            photoPaths: photos.map((p) => p.path),
           }),
         });
 
@@ -279,6 +369,8 @@ export function WorkoutLogForm({
 
       setNotes('');
       setStepsInput('');
+      setPhotos([]);
+      setPhotoNote(null);
       setSuccessMsg('已成功紀錄本次運動，儀表板與安全紅線已同步更新！');
     } catch (err) {
       setError(err instanceof Error ? err.message : '儲存時發生錯誤');
@@ -527,6 +619,79 @@ export function WorkoutLogForm({
         }
         className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
       />
+
+      {/* Daily Workout Photos (up to 10, saved to 3TB Google Drive) */}
+      {!isGuest && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+              <Camera className="w-4 h-4 text-emerald-600" />
+              <span>今日運動照片（{photos.length} / {MAX_WORKOUT_PHOTOS} 張）</span>
+            </span>
+            {photos.length < MAX_WORKOUT_PHOTOS && (
+              <button
+                type="button"
+                disabled={uploadingPhotos || saving}
+                onClick={() => photoInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 disabled:opacity-60"
+              >
+                {uploadingPhotos ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                <span>新增照片（可多選）</span>
+              </button>
+            )}
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                const list = Array.from(e.target.files ?? []);
+                e.target.value = '';
+                if (list.length > 0) void handleUploadWorkoutPhotos(list);
+              }}
+            />
+          </div>
+
+          <p className="text-xs text-slate-500 leading-relaxed">
+            照片將以 1920px 高清存入運動大師雲端硬碟，產生 Threads／臉書發文時 AI 會自動參考照片潤飾文字！
+          </p>
+
+          {photos.length > 0 && (
+            <div className="grid grid-cols-4 gap-1.5">
+              {photos.map((photo, idx) => (
+                <div
+                  key={photo.path}
+                  className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photo.signedUrl}
+                    alt={`今日運動照片 ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePendingPhoto(idx)}
+                    className="absolute top-1 right-1 rounded-full bg-slate-900/75 text-white p-0.5"
+                    aria-label="移除照片"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {photoNote && (
+            <p className="text-xs font-semibold text-emerald-700">{photoNote}</p>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700">

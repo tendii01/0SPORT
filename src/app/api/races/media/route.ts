@@ -171,7 +171,10 @@ export async function POST(request: Request) {
 
   const file = formData.get('file');
   const rawKind = formData.get('kind');
-  const kind = rawKind === 'certificate' ? 'certificate' : 'photo';
+  const isWorkoutPhoto = rawKind === 'workout';
+  const kind: 'certificate' | 'photo' =
+    rawKind === 'certificate' ? 'certificate' : 'photo';
+  const fileTag = isWorkoutPhoto ? 'workout' : kind;
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: '請選擇要上傳的圖片檔案' }, { status: 400 });
@@ -198,7 +201,7 @@ export async function POST(request: Request) {
     try {
       const today = getTaipeiTodayDateString();
       const shortId = crypto.randomUUID().slice(0, 8);
-      const fileName = `${today}_${user.id.slice(0, 8)}_${kind}_${shortId}.${detected.ext}`;
+      const fileName = `${today}_${user.id.slice(0, 8)}_${fileTag}_${shortId}.${detected.ext}`;
 
       const uploaded = await uploadBufferToGoogleDrive({
         buffer,

@@ -1093,7 +1093,13 @@ export function DashboardClient({
               <WorkoutHistoryList
                 personaId={profile.personaId}
                 workouts={workouts}
+                isGuest={isGuest}
                 onDelete={handleWorkoutDelete}
+                onWorkoutUpdated={(updated) => {
+                  setWorkouts((prev) =>
+                    prev.map((w) => (w.id === updated.id ? updated : w))
+                  );
+                }}
               />
             </>
           )}
@@ -1447,6 +1453,7 @@ export function DashboardClient({
           decision={liveDecision}
           inviteCode={inviteCode}
           initialMode={shareStudioMode}
+          isGuest={isGuest}
           onClose={() => setShareStudioMode(null)}
         />
       )}

@@ -2,14 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Camera,
   Check,
   Copy,
   Download,
   ExternalLink,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Share2,
   Sparkles,
+  Wand2,
   X,
 } from 'lucide-react';
 import type { ExtendedDailyDecision } from '@/lib/rules-engine/evaluate';
@@ -32,6 +35,7 @@ interface SocialShareStudioModalProps {
   decision: ExtendedDailyDecision;
   inviteCode?: string | null;
   initialMode?: ShareCardMode;
+  isGuest?: boolean;
   onClose: () => void;
 }
 
@@ -49,12 +53,44 @@ export function SocialShareStudioModal({
   decision,
   inviteCode,
   initialMode = 'weekly_radar',
+  isGuest = false,
   onClose,
 }: SocialShareStudioModalProps) {
   const latestWorkout = useMemo(
     () => recentWorkouts.find((w) => w.intensity !== 'rest') ?? null,
     [recentWorkouts]
   );
+
+  // 收集當天（或最近一次運動當日）所有已上傳的照片供 AI 視覺潤飾貼文參考
+  const referencePhotos = useMemo(() => {
+    const targetDate = latestWorkout?.workoutDate;
+    const seen = new Set<string>();
+    const list: Array<{ path: string; signedUrl: string }> = [];
+
+    const matchingWorkouts = targetDate
+      ? recentWorkouts.filter((w) => w.workoutDate === targetDate)
+      : recentWorkouts.slice(0, 1);
+
+    for (const w of matchingWorkouts) {
+      const urls = w.photoUrls ?? [];
+      if (urls.length > 0) {
+        for (const item of urls) {
+          if (!seen.has(item.path)) {
+            seen.add(item.path);
+            list.push(item);
+          }
+        }
+      } else if (w.photoPaths && w.photoPaths.length > 0) {
+        for (const p of w.photoPaths) {
+          if (!seen.has(p)) {
+            seen.add(p);
+            list.push({ path: p, signedUrl: '' });
+          }
+        }
+      }
+    }
+    return list.slice(0, 10);
+  }, [latestWorkout, recentWorkouts]);
 
   const [mode, setMode] = useState<ShareCardMode>(
     initialMode === 'latest_workout' && latestWorkout
@@ -107,6 +143,9 @@ export function SocialShareStudioModal({
   ]);
 
   const [postText, setPostText] = useState(autoPostText);
+  const [polishing, setPolishing] = useState(false);
+  const [polishedByAi, setPolishedByAi] = useState(false);
+  const [polishError, setPolishError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cardBlob, setCardBlob] = useState<Blob | null>(null);
@@ -114,7 +153,66 @@ export function SocialShareStudioModal({
 
   useEffect(() => {
     setPostText(autoPostText);
+    setPolishedByAi(false);
+    setPolishError(null);
   }, [autoPostText]);
+
+  const handlePolishWithPhotos = async () => {
+    if (isGuest || polishing) return;
+    setPolishing(true);
+    setPolishError(null);
+    try {
+      const summaryParts: string[] = [];
+      if (latestWorkout) {
+        summaryParts.push(`日期：${latestWorkout.workoutDate}`);
+        summaryParts.push(`運動時長：${latestWorkout.durationMinutes} 分鐘`);
+        if (latestWorkout.distanceKm) {
+          summaryParts.push(`距離：${latestWorkout.distanceKm} 公里`);
+        }
+        if (latestWorkout.steps) {
+          summaryParts.push(`步數：${latestWorkout.steps.toLocaleString()} 步`);
+        }
+        if (latestWorkout.notes) {
+          summaryParts.push(`本人心得備註：${latestWorkout.notes}`);
+        }
+      }
+
+      const res = await fetch('/api/share/polish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          draftText: postText,
+          platform,
+          tone,
+          photoPaths: referencePhotos.slice(0, 4).map((p) => p.path),
+          workoutSummary: summaryParts.join('｜'),
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        polishedText?: string;
+        analyzedPhotoCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.polishedText) {
+        throw new Error(data.error || 'AI 潤飾失敗，請稍後再試');
+      }
+
+      setPostText(data.polishedText);
+      setPolishedByAi(true);
+      setActionToast(
+        data.analyzedPhotoCount && data.analyzedPhotoCount > 0
+          ? `✨ 已參考今日 ${data.analyzedPhotoCount} 張運動照片完成文案潤飾！`
+          : '✨ 已由 AI 完成貼文語氣潤飾！'
+      );
+    } catch (err) {
+      setPolishError(
+        err instanceof Error ? err.message : 'AI 潤飾失敗，請稍後再試'
+      );
+    } finally {
+      setPolishing(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -421,6 +519,84 @@ export function SocialShareStudioModal({
                 <span>語氣：{TONE_LABELS[tone]}</span>
               </button>
             </div>
+
+            {/* Today's Workout Photos Reference + AI Photo-Aware Polish */}
+            {!isGuest && (
+              <div className="rounded-xl bg-white border border-emerald-200/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <Camera className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>
+                      {referencePhotos.length > 0
+                        ? `偵測到當日 ${referencePhotos.length} 張運動照片`
+                        : '尚無當日照片（也可直接 AI 潤飾）'}
+                    </span>
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    {polishedByAi && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPostText(autoPostText);
+                          setPolishedByAi(false);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 px-2 py-1 text-xs font-semibold text-slate-700"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>還原</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={polishing}
+                      onClick={() => void handlePolishWithPhotos()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-2.5 py-1.5 text-xs font-bold text-white transition"
+                    >
+                      {polishing ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Wand2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {polishing
+                          ? 'AI 看圖潤飾中...'
+                          : referencePhotos.length > 0
+                          ? '參考照片 AI 潤飾文案'
+                          : 'AI 潤飾文案'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {referencePhotos.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {referencePhotos.slice(0, 6).map((p, idx) =>
+                      p.signedUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={p.path}
+                          src={p.signedUrl}
+                          alt={`當日照片 ${idx + 1}`}
+                          className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : null
+                    )}
+                    {referencePhotos.length > 6 && (
+                      <span className="text-xs font-bold text-slate-500 px-1.5 shrink-0">
+                        +{referencePhotos.length - 6}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {polishError && (
+                  <p className="text-xs font-semibold text-rose-600">
+                    {polishError}
+                  </p>
+                )}
+              </div>
+            )}
 
             <textarea
               rows={6}
